@@ -1,2 +1,32 @@
-# Real-Balance
-An app to track your current value
+# Real Balance
+
+An installable, mobile-first Progressive Web App (PWA) for tracking your real net worth across **bank accounts**, **cash**, **stocks & ETFs**, **crypto**, and **gold**.
+
+## Features
+
+- **Net Worth Overview**: Total balance with instant **VND / USD** conversion, change vs last snapshot, and a **privacy eye toggle** to mask amounts in public.
+- **Asset Allocation**: Interactive donut chart and category breakdown for Bank, Cash, Stocks, Crypto, and Gold (with `chỉ`, `lượng`, `gram`, and `troy oz` gold units).
+- **Live Prices & FX**: One-tap refresh for live USD/VND exchange rate and crypto prices (CoinGecko), with graceful offline fallback.
+- **History & Snapshots**: Save snapshots whenever you update balances and track your trend over `1M`, `6M`, `1Y`, or `ALL`.
+- **Private & Local-First**: All data stays on your device in `localStorage`. Supports JSON export/import backups and an optional **4-digit PIN lock**.
+- **Installable on iPhone**: Full-screen PWA with custom icon, iOS safe-area support, light/dark mode, and offline service worker.
+
+## Development
+
+```bash
+npm install
+npm run dev
+```
+
+## Build
+
+```bash
+npm run build
+npm run preview
+```
+
+## Install on iPhone
+
+1. Deploy the app to any static host (Vercel, Netlify, Cloudflare Pages, or GitHub Pages).
+2. Open the link in **Safari** on your iPhone.
+3. Tap **Share → Add to Home Screen**.

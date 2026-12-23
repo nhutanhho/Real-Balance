@@ -1,0 +1,271 @@
+import { CRYPTO_COINGECKO_IDS, DEFAULT_USD_TO_VND } from './constants';
+import { getAssetValueInCurrency } from './format';
+
+const STORAGE_KEY = 'real_balance_state_v1';
+
+export function buildDemoState() {
+  const now = new Date();
+  const daysAgo = (n) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() - n);
+    return d.toISOString();
+  };
+
+  const assets = [
+    {
+      id: 'demo-bank-1',
+      category: 'bank',
+      name: 'Vietcombank Checking',
+      institution: 'VCB',
+      currency: 'VND',
+      balance: 48500000,
+      note: 'Salary & daily spending',
+      updatedAt: daysAgo(0),
+    },
+    {
+      id: 'demo-bank-2',
+      category: 'bank',
+      name: 'Techcombank Savings',
+      institution: 'TCB',
+      currency: 'VND',
+      balance: 120000000,
+      note: 'Emergency fund',
+      updatedAt: daysAgo(1),
+    },
+    {
+      id: 'demo-cash-1',
+      category: 'cash',
+      name: 'Wallet Cash',
+      institution: 'Cash on hand',
+      currency: 'VND',
+      balance: 4200000,
+      note: '',
+      updatedAt: daysAgo(0),
+    },
+    {
+      id: 'demo-cash-2',
+      category: 'cash',
+      name: 'USD Reserve',
+      institution: 'Home safe',
+      currency: 'USD',
+      balance: 600,
+      note: 'Travel cash',
+      updatedAt: daysAgo(4),
+    },
+    {
+      id: 'demo-stock-1',
+      category: 'stocks',
+      name: 'FPT Corporation',
+      symbol: 'FPT',
+      institution: 'SSI',
+      currency: 'VND',
+      quantity: 450,
+      unitPrice: 138000,
+      note: 'Long-term VN tech',
+      updatedAt: daysAgo(1),
+    },
+    {
+      id: 'demo-stock-2',
+      category: 'stocks',
+      name: 'Vanguard S&P 500 ETF',
+      symbol: 'VOO',
+      institution: 'IBKR',
+      currency: 'USD',
+      quantity: 4.5,
+      unitPrice: 540,
+      note: 'US index ETF',
+      updatedAt: daysAgo(2),
+    },
+    {
+      id: 'demo-crypto-1',
+      category: 'crypto',
+      name: 'Bitcoin',
+      symbol: 'BTC',
+      institution: 'Cold wallet',
+      currency: 'USD',
+      quantity: 0.045,
+      unitPrice: 92000,
+      note: 'Long-term hold',
+      updatedAt: daysAgo(0),
+    },
+    {
+      id: 'demo-crypto-2',
+      category: 'crypto',
+      name: 'Ethereum',
+      symbol: 'ETH',
+      institution: 'Ledger',
+      currency: 'USD',
+      quantity: 0.85,
+      unitPrice: 3100,
+      note: '',
+      updatedAt: daysAgo(0),
+    },
+    {
+      id: 'demo-gold-1',
+      category: 'gold',
+      name: '9999 Gold Rings',
+      unit: 'chi',
+      institution: 'PNJ / Doji',
+      currency: 'VND',
+      quantity: 8,
+      unitPrice: 8650000,
+      note: 'Stored safely',
+      updatedAt: daysAgo(3),
+    },
+  ];
+
+  // Historical snapshots stored in VND as canonical reference with fx rate
+  const snapshots = [
+    {
+      id: 'snap-1',
+      date: daysAgo(150),
+      totalVnd: 432000000,
+      usdToVnd: 25200,
+      note: 'Sample history',
+    },
+    {
+      id: 'snap-2',
+      date: daysAgo(120),
+      totalVnd: 451500000,
+      usdToVnd: 25250,
+      note: 'Sample history',
+    },
+    {
+      id: 'snap-3',
+      date: daysAgo(90),
+      totalVnd: 468200000,
+      usdToVnd: 25300,
+      note: 'Sample history',
+    },
+    {
+      id: 'snap-4',
+      date: daysAgo(60),
+      totalVnd: 484900000,
+      usdToVnd: 25350,
+      note: 'Sample history',
+    },
+    {
+      id: 'snap-5',
+      date: daysAgo(30),
+      totalVnd: 506800000,
+      usdToVnd: 25380,
+      note: 'Sample history',
+    },
+    {
+      id: 'snap-6',
+      date: daysAgo(7),
+      totalVnd: 534200000,
+      usdToVnd: 25400,
+      note: 'Last week',
+    },
+  ];
+
+  return {
+    assets,
+    snapshots,
+    settings: {
+      currency: 'VND',
+      usdToVnd: DEFAULT_USD_TO_VND,
+      theme: 'system',
+      privacyMode: false,
+      pin: '',
+      isDemo: true,
+      lastRatesUpdatedAt: null,
+    },
+  };
+}
+
+export function buildEmptyState(currentSettings = {}) {
+  return {
+    assets: [],
+    snapshots: [],
+    settings: {
+      currency: currentSettings.currency || 'VND',
+      usdToVnd: currentSettings.usdToVnd || DEFAULT_USD_TO_VND,
+      theme: currentSettings.theme || 'system',
+      privacyMode: false,
+      pin: currentSettings.pin || '',
+      isDemo: false,
+      lastRatesUpdatedAt: currentSettings.lastRatesUpdatedAt || null,
+    },
+  };
+}
+
+export function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return buildDemoState();
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.assets)) {
+      return buildDemoState();
+    }
+    return {
+      assets: parsed.assets,
+      snapshots: Array.isArray(parsed.snapshots) ? parsed.snapshots : [],
+      settings: {
+        currency: 'VND',
+        usdToVnd: DEFAULT_USD_TO_VND,
+        theme: 'system',
+        privacyMode: false,
+        pin: '',
+        isDemo: false,
+        lastRatesUpdatedAt: null,
+        ...(parsed.settings || {}),
+      },
+    };
+  } catch {
+    return buildDemoState();
+  }
+}
+
+export function saveState(state) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function computeTotalVnd(assets, usdToVnd) {
+  return assets.reduce(
+    (sum, asset) => sum + getAssetValueInCurrency(asset, 'VND', usdToVnd),
+    0
+  );
+}
+
+export async function fetchLiveExchangeRate() {
+  const res = await fetch('https://open.er-api.com/v6/latest/USD');
+  if (!res.ok) throw new Error('FX rate request failed');
+  const data = await res.json();
+  const rate = data?.rates?.VND;
+  if (typeof rate === 'number' && rate > 1000) {
+    return Math.round(rate);
+  }
+  throw new Error('Invalid FX rate data');
+}
+
+export async function fetchLiveCryptoPrices(symbols) {
+  const ids = [
+    ...new Set(
+      symbols
+        .map((s) => CRYPTO_COINGECKO_IDS[(s || '').toUpperCase().trim()])
+        .filter(Boolean)
+    ),
+  ];
+  if (ids.length === 0) return {};
+
+  const url = `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(
+    ids.join(',')
+  )}&vs_currencies=usd,vnd`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Crypto price request failed');
+  const data = await res.json();
+
+  const priceMap = {};
+  for (const [symbol, id] of Object.entries(CRYPTO_COINGECKO_IDS)) {
+    if (data[id]) {
+      priceMap[symbol] = data[id];
+    }
+  }
+  return priceMap;
+}
