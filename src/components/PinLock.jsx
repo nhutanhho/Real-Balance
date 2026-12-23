@@ -32,7 +32,7 @@ export function PinLock({ expectedPin, onUnlock }) {
   return (
     <div className="pin-screen">
       <img
-        src="/icon.svg"
+        src="./icon.svg"
         alt="Real Balance"
         width="56"
         height="56"

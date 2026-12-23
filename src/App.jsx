@@ -410,7 +410,7 @@ export default function App() {
       <header className="app-header">
         <div className="header-inner">
           <div className="brand-group">
-            <img src="/icon.svg" alt="" className="brand-mark" />
+            <img src="./icon.svg" alt="" className="brand-mark" />
             <h1 className="brand-title">Real Balance</h1>
           </div>
 
