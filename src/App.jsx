@@ -20,7 +20,7 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
-import { CATEGORIES, CATEGORY_MAP } from './lib/constants';
+import { CATEGORIES } from './lib/constants';
 import {
   convertCurrency,
   formatFullDate,
@@ -31,6 +31,7 @@ import {
   getAssetValueInCurrency,
   makeId,
 } from './lib/format';
+import { createTranslator, LANGUAGES } from './lib/i18n';
 import {
   buildDemoState,
   buildEmptyState,
@@ -47,10 +48,10 @@ import { AssetModal } from './components/AssetModal';
 import { PinLock } from './components/PinLock';
 
 const TABS = [
-  { id: 'overview', label: 'Overview', icon: Home },
-  { id: 'assets', label: 'Assets', icon: Wallet },
-  { id: 'history', label: 'History', icon: Clock },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'overview', labelKey: 'tab.overview', icon: Home },
+  { id: 'assets', labelKey: 'tab.assets', icon: Wallet },
+  { id: 'history', labelKey: 'tab.history', icon: Clock },
+  { id: 'settings', labelKey: 'tab.settings', icon: Settings },
 ];
 
 export default function App() {
@@ -80,10 +81,16 @@ export default function App() {
   const currency = settings.currency;
   const usdToVnd = settings.usdToVnd;
   const privacyMode = settings.privacyMode;
+  const language = settings.language || 'en';
+  const t = useMemo(() => createTranslator(language), [language]);
 
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -122,12 +129,14 @@ export default function App() {
       );
       return {
         ...cat,
+        label: t(`cat.${cat.id}.label`),
+        fullLabel: t(`cat.${cat.id}.full`),
         count: items.length,
         value,
         pct: totalDisplay > 0 ? (value / totalDisplay) * 100 : 0,
       };
     });
-  }, [assets, currency, usdToVnd, totalDisplay]);
+  }, [assets, currency, usdToVnd, totalDisplay, t]);
 
   const sortedSnapshots = useMemo(() => {
     return [...snapshots].sort(
@@ -169,12 +178,13 @@ export default function App() {
       pts.push({
         id: 'current-live',
         date: new Date().toISOString(),
-        label: 'Today',
+        label: t('chart.today'),
+        isCurrent: true,
         value: totalDisplay,
       });
     }
     return pts;
-  }, [sortedSnapshots, chartRange, currency, usdToVnd, totalDisplay, assets.length]);
+  }, [sortedSnapshots, chartRange, currency, usdToVnd, totalDisplay, assets.length, t]);
 
   const filteredAssets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -194,6 +204,7 @@ export default function App() {
   const groupedAssets = useMemo(() => {
     return CATEGORIES.map((cat) => ({
       ...cat,
+      fullLabel: t(`cat.${cat.id}.full`),
       items: filteredAssets
         .filter((a) => a.category === cat.id)
         .sort(
@@ -202,7 +213,7 @@ export default function App() {
             getAssetValueInCurrency(a, currency, usdToVnd)
         ),
     })).filter((group) => group.items.length > 0);
-  }, [filteredAssets, currency, usdToVnd]);
+  }, [filteredAssets, currency, usdToVnd, t]);
 
   function openAddModal(cat = 'bank') {
     setEditingAsset(null);
@@ -228,7 +239,7 @@ export default function App() {
       };
     });
     setModalOpen(false);
-    showToast(editingAsset ? 'Holding updated' : 'Holding added');
+    showToast(editingAsset ? t('toast.updated') : t('toast.added'));
   }
 
   function handleDeleteAsset(id) {
@@ -237,7 +248,7 @@ export default function App() {
       assets: prev.assets.filter((a) => a.id !== id),
     }));
     setModalOpen(false);
-    showToast('Holding deleted');
+    showToast(t('toast.deleted'));
   }
 
   function handleSaveSnapshot() {
@@ -246,13 +257,13 @@ export default function App() {
       date: new Date().toISOString(),
       totalVnd,
       usdToVnd,
-      note: `${assets.length} holding${assets.length === 1 ? '' : 's'}`,
+      note: t('history.snapshotNote', { count: assets.length }),
     };
     setState((prev) => ({
       ...prev,
       snapshots: [...prev.snapshots, snap],
     }));
-    showToast('Snapshot saved');
+    showToast(t('toast.snapshotSaved'));
   }
 
   function handleDeleteSnapshot(id) {
@@ -260,7 +271,7 @@ export default function App() {
       ...prev,
       snapshots: prev.snapshots.filter((s) => s.id !== id),
     }));
-    showToast('Snapshot removed');
+    showToast(t('toast.snapshotRemoved'));
   }
 
   function updateSetting(patch) {
@@ -327,10 +338,10 @@ export default function App() {
 
       const parts = [];
       if (nextRate !== usdToVnd) parts.push(`FX ${nextRate.toLocaleString('en-US')}`);
-      if (updatedCount > 0) parts.push(`${updatedCount} crypto updated`);
-      showToast(parts.length > 0 ? parts.join(' • ') : 'Prices are up to date');
+      if (updatedCount > 0) parts.push(t('toast.cryptoUpdated', { count: updatedCount }));
+      showToast(parts.length > 0 ? parts.join(' • ') : t('toast.upToDate'));
     } catch {
-      showToast('Offline — using saved prices');
+      showToast(t('toast.offline'));
     } finally {
       setRefreshing(false);
     }
@@ -346,7 +357,7 @@ export default function App() {
     a.download = `real-balance-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Backup exported');
+    showToast(t('toast.exported'));
   }
 
   function handleImportJson(e) {
@@ -357,7 +368,7 @@ export default function App() {
       try {
         const parsed = JSON.parse(String(reader.result));
         if (!parsed || !Array.isArray(parsed.assets)) {
-          showToast('Invalid backup file');
+          showToast(t('toast.invalidBackup'));
           return;
         }
         setState({
@@ -369,9 +380,9 @@ export default function App() {
             isDemo: false,
           },
         });
-        showToast('Backup imported');
+        showToast(t('toast.imported'));
       } catch {
-        showToast('Could not read JSON file');
+        showToast(t('toast.readError'));
       }
     };
     reader.readAsText(file);
@@ -381,27 +392,44 @@ export default function App() {
   function handleStartFresh() {
     setState((prev) => buildEmptyState(prev.settings));
     setActiveTab('assets');
-    showToast('Cleared — ready for your real balances');
+    showToast(t('toast.cleared'));
   }
 
   function handleLoadDemo() {
-    setState(buildDemoState());
-    showToast('Sample data loaded');
+    setState((prev) => {
+      const demo = buildDemoState();
+      return {
+        ...demo,
+        settings: {
+          ...demo.settings,
+          language: prev.settings.language || 'en',
+          theme: prev.settings.theme || 'system',
+          currency: prev.settings.currency || 'VND',
+        },
+      };
+    });
+    showToast(t('toast.demoLoaded'));
   }
 
   function handleSavePin() {
     const clean = pinDraft.replace(/\D/g, '');
     if (clean.length !== 4) {
-      showToast('Enter exactly 4 digits');
+      showToast(t('toast.pinDigits'));
       return;
     }
     updateSetting({ pin: clean });
     setPinDraft('');
-    showToast('PIN lock enabled');
+    showToast(t('toast.pinEnabled'));
   }
 
   if (settings.pin && !unlocked) {
-    return <PinLock expectedPin={settings.pin} onUnlock={() => setUnlocked(true)} />;
+    return (
+      <PinLock
+        expectedPin={settings.pin}
+        onUnlock={() => setUnlocked(true)}
+        t={t}
+      />
+    );
   }
 
   return (
@@ -422,7 +450,7 @@ export default function App() {
                 className={`desktop-nav-btn ${activeTab === tab.id ? 'active' : ''}`}
                 onClick={() => setActiveTab(tab.id)}
               >
-                {tab.label}
+                {t(tab.labelKey)}
               </button>
             ))}
           </nav>
@@ -432,9 +460,21 @@ export default function App() {
               type="button"
               className="currency-pill"
               onClick={() =>
+                updateSetting({ language: language === 'en' ? 'vi' : 'en' })
+              }
+              title={t('header.languageTitle')}
+              aria-label={t('header.languageTitle')}
+            >
+              {language === 'en' ? 'EN' : 'VI'}
+            </button>
+            <button
+              type="button"
+              className="currency-pill"
+              onClick={() =>
                 updateSetting({ currency: currency === 'VND' ? 'USD' : 'VND' })
               }
-              title="Switch display currency"
+              title={t('header.currencyTitle')}
+              aria-label={t('header.currencyTitle')}
             >
               {currency}
             </button>
@@ -442,8 +482,12 @@ export default function App() {
               type="button"
               className="icon-btn"
               onClick={() => updateSetting({ privacyMode: !privacyMode })}
-              aria-label={privacyMode ? 'Show balances' : 'Hide balances'}
-              title={privacyMode ? 'Show balances' : 'Hide balances'}
+              aria-label={
+                privacyMode ? t('header.showBalances') : t('header.hideBalances')
+              }
+              title={
+                privacyMode ? t('header.showBalances') : t('header.hideBalances')
+              }
             >
               {privacyMode ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -453,8 +497,8 @@ export default function App() {
               onClick={() =>
                 openAddModal(assetFilter !== 'all' ? assetFilter : 'bank')
               }
-              aria-label="Add holding"
-              title="Add holding"
+              aria-label={t('header.addHolding')}
+              title={t('header.addHolding')}
             >
               <Plus size={19} strokeWidth={2.5} />
             </button>
@@ -468,23 +512,23 @@ export default function App() {
           <div className="view-stack">
             {settings.isDemo && (
               <div className="demo-banner">
-                <span>Viewing sample portfolio data.</span>
+                <span>{t('demo.banner')}</span>
                 <div className="demo-banner-actions">
                   <button
                     type="button"
                     className="link-btn"
                     onClick={handleStartFresh}
                   >
-                    Start fresh
+                    {t('demo.startFresh')}
                   </button>
                 </div>
               </div>
             )}
 
             {/* Net Worth Hero */}
-            <section className="hero-card" aria-label="Total net worth">
+            <section className="hero-card" aria-label={t('hero.totalNetWorth')}>
               <div className="hero-top">
-                <span className="hero-label">Total Net Worth</span>
+                <span className="hero-label">{t('hero.totalNetWorth')}</span>
                 <span className="hero-meta tabular">
                   1 USD = {Math.round(usdToVnd).toLocaleString('en-US')} ₫
                 </span>
@@ -515,13 +559,15 @@ export default function App() {
                   </span>
                 ) : (
                   <span className="hero-meta">
-                    {assets.length} holding{assets.length === 1 ? '' : 's'} tracked
+                    {t('hero.holdingsTracked', { count: assets.length })}
                   </span>
                 )}
 
                 {deltaInfo && (
                   <span className="hero-meta">
-                    vs {formatFullDate(deltaInfo.date)}
+                    {t('hero.vsDate', {
+                      date: formatFullDate(deltaInfo.date, language),
+                    })}
                   </span>
                 )}
               </div>
@@ -533,7 +579,7 @@ export default function App() {
                   onClick={() => openAddModal('bank')}
                 >
                   <Plus size={15} strokeWidth={2.5} />
-                  <span>Add asset</span>
+                  <span>{t('hero.addAsset')}</span>
                 </button>
                 <button
                   type="button"
@@ -541,7 +587,7 @@ export default function App() {
                   onClick={handleSaveSnapshot}
                 >
                   <Camera size={15} />
-                  <span>Snapshot</span>
+                  <span>{t('hero.snapshot')}</span>
                 </button>
                 <button
                   type="button"
@@ -557,7 +603,7 @@ export default function App() {
                         : undefined
                     }
                   />
-                  <span>{refreshing ? 'Updating…' : 'Live prices'}</span>
+                  <span>{refreshing ? t('hero.updating') : t('hero.livePrices')}</span>
                 </button>
               </div>
             </section>
@@ -565,7 +611,7 @@ export default function App() {
             {/* Allocation Breakdown */}
             <section className="card">
               <div className="card-header">
-                <h2 className="card-title">Allocation</h2>
+                <h2 className="card-title">{t('overview.allocation')}</h2>
                 <button
                   type="button"
                   className="link-btn"
@@ -574,7 +620,7 @@ export default function App() {
                     setActiveTab('assets');
                   }}
                 >
-                  View all
+                  {t('overview.viewAll')}
                 </button>
               </div>
 
@@ -586,6 +632,7 @@ export default function App() {
                   privacyMode={privacyMode}
                   activeId={activeDonutCat}
                   onSelect={setActiveDonutCat}
+                  totalLabel={t('overview.donutTotal')}
                 />
 
                 <div className="category-list">
@@ -608,7 +655,7 @@ export default function App() {
                         <div className="cat-info">
                           <div className="cat-name">{cat.fullLabel}</div>
                           <div className="cat-meta">
-                            {cat.count} item{cat.count === 1 ? '' : 's'}
+                            {t('overview.itemCount', { count: cat.count })}
                           </div>
                         </div>
                       </div>
@@ -631,7 +678,7 @@ export default function App() {
             {/* Trend Preview */}
             <section className="card">
               <div className="card-header">
-                <h2 className="card-title">Net Worth Trend</h2>
+                <h2 className="card-title">{t('overview.trendTitle')}</h2>
                 <div className="range-pills">
                   {['1M', '6M', '1Y', 'ALL'].map((r) => (
                     <button
@@ -649,6 +696,9 @@ export default function App() {
                 points={chartPoints}
                 currency={currency}
                 privacyMode={privacyMode}
+                lang={language}
+                emptyText={t('chart.empty')}
+                todayLabel={t('chart.today')}
               />
             </section>
           </div>
@@ -660,10 +710,10 @@ export default function App() {
               <Search size={16} color="var(--text-muted)" />
               <input
                 type="search"
-                placeholder="Search bank, stock, crypto, gold…"
+                placeholder={t('assets.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search assets"
+                aria-label={t('assets.searchAria')}
               />
             </div>
 
@@ -673,7 +723,7 @@ export default function App() {
                 className={`chip ${assetFilter === 'all' ? 'active' : ''}`}
                 onClick={() => setAssetFilter('all')}
               >
-                All ({assets.length})
+                {t('assets.all')} ({assets.length})
               </button>
               {categorySummary.map((cat) => (
                 <button
@@ -692,8 +742,8 @@ export default function App() {
                 <Wallet size={28} color="var(--text-muted)" />
                 <p>
                   {assets.length === 0
-                    ? 'No holdings yet. Add your first bank account, cash wallet, stock, crypto, or gold.'
-                    : 'No holdings match your current filter.'}
+                    ? t('assets.emptyNone')
+                    : t('assets.emptyFilter')}
                 </p>
                 <button
                   type="button"
@@ -703,7 +753,7 @@ export default function App() {
                   }
                 >
                   <Plus size={16} />
-                  <span>Add Holding</span>
+                  <span>{t('assets.addHolding')}</span>
                 </button>
               </div>
             ) : (
@@ -742,7 +792,7 @@ export default function App() {
                         if (item.institution) detailParts.push(item.institution);
                       } else {
                         detailParts.push(
-                          `${formatNumber(item.quantity, 6)} ${item.symbol || 'units'}`
+                          `${formatNumber(item.quantity, 6)} ${item.symbol || t('assets.units')}`
                         );
                         if (item.institution) detailParts.push(item.institution);
                       }
@@ -759,7 +809,7 @@ export default function App() {
                             <div className="asset-card-body">
                               <div className="asset-name">{item.name}</div>
                               <div className="asset-detail">
-                                {detailParts.join(' • ') || CATEGORY_MAP[item.category]?.label}
+                                {detailParts.join(' • ') || t(`cat.${item.category}.label`)}
                               </div>
                             </div>
                           </div>
@@ -800,10 +850,8 @@ export default function App() {
             <section className="card">
               <div className="card-header">
                 <div>
-                  <h2 className="card-title">Net Worth History</h2>
-                  <div className="card-subtitle">
-                    Tap Snapshot whenever you update your balances
-                  </div>
+                  <h2 className="card-title">{t('history.title')}</h2>
+                  <div className="card-subtitle">{t('history.subtitle')}</div>
                 </div>
                 <button
                   type="button"
@@ -812,7 +860,7 @@ export default function App() {
                   onClick={handleSaveSnapshot}
                 >
                   <Camera size={14} />
-                  <span>Save</span>
+                  <span>{t('history.save')}</span>
                 </button>
               </div>
 
@@ -835,18 +883,23 @@ export default function App() {
                 points={chartPoints}
                 currency={currency}
                 privacyMode={privacyMode}
+                lang={language}
+                emptyText={t('chart.empty')}
+                todayLabel={t('chart.today')}
               />
             </section>
 
             <section className="card">
               <div className="card-header">
-                <h2 className="card-title">Saved Snapshots</h2>
-                <span className="card-subtitle">{snapshots.length} total</span>
+                <h2 className="card-title">{t('history.savedTitle')}</h2>
+                <span className="card-subtitle">
+                  {t('history.totalCount', { count: snapshots.length })}
+                </span>
               </div>
 
               {sortedSnapshots.length === 0 ? (
                 <div className="empty-state" style={{ padding: '20px 10px' }}>
-                  <p>No snapshots saved yet.</p>
+                  <p>{t('history.empty')}</p>
                 </div>
               ) : (
                 <div className="snapshot-list">
@@ -866,10 +919,10 @@ export default function App() {
                       <div key={snap.id} className="snapshot-row">
                         <div>
                           <div className="snapshot-date">
-                            {formatFullDate(snap.date)}
+                            {formatFullDate(snap.date, language)}
                           </div>
                           <div className="snapshot-note">
-                            {snap.note || 'Manual snapshot'}
+                            {snap.note || t('history.manualNote')}
                           </div>
                         </div>
                         <div className="snapshot-right">
@@ -895,7 +948,7 @@ export default function App() {
                             className="icon-btn"
                             style={{ width: 32, height: 32 }}
                             onClick={() => handleDeleteSnapshot(snap.id)}
-                            aria-label="Delete snapshot"
+                            aria-label={t('history.deleteAria')}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -913,14 +966,35 @@ export default function App() {
           <div className="view-stack">
             <section className="card">
               <div className="card-header">
-                <h2 className="card-title">Preferences</h2>
+                <h2 className="card-title">{t('settings.preferences')}</h2>
               </div>
               <div className="settings-group">
                 <div className="setting-row">
                   <div>
-                    <div className="setting-label">Display Currency</div>
+                    <div className="setting-label">{t('settings.language')}</div>
+                    <div className="setting-desc">{t('settings.languageDesc')}</div>
+                  </div>
+                  <div className="segmented">
+                    {LANGUAGES.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={language === opt.id ? 'active' : ''}
+                        onClick={() => updateSetting({ language: opt.id })}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-label">
+                      {t('settings.displayCurrency')}
+                    </div>
                     <div className="setting-desc">
-                      Totals convert using your USD/VND rate
+                      {t('settings.displayCurrencyDesc')}
                     </div>
                   </div>
                   <div className="segmented">
@@ -939,10 +1013,8 @@ export default function App() {
 
                 <div className="setting-row">
                   <div>
-                    <div className="setting-label">USD → VND Rate</div>
-                    <div className="setting-desc">
-                      Editable anytime or refresh live
-                    </div>
+                    <div className="setting-label">{t('settings.fxRate')}</div>
+                    <div className="setting-desc">{t('settings.fxRateDesc')}</div>
                   </div>
                   <input
                     className="input-inline tabular"
@@ -954,20 +1026,22 @@ export default function App() {
                         updateSetting({ usdToVnd: val });
                       }
                     }}
-                    aria-label="USD to VND exchange rate"
+                    aria-label={t('settings.fxRateAria')}
                   />
                 </div>
 
                 <div className="setting-row">
                   <div>
-                    <div className="setting-label">Appearance</div>
-                    <div className="setting-desc">Light, dark, or match phone</div>
+                    <div className="setting-label">{t('settings.appearance')}</div>
+                    <div className="setting-desc">
+                      {t('settings.appearanceDesc')}
+                    </div>
                   </div>
                   <div className="segmented">
                     {[
-                      { id: 'system', label: 'Auto' },
-                      { id: 'light', label: 'Light' },
-                      { id: 'dark', label: 'Dark' },
+                      { id: 'system', label: t('settings.themeAuto') },
+                      { id: 'light', label: t('settings.themeLight') },
+                      { id: 'dark', label: t('settings.themeDark') },
                     ].map((opt) => (
                       <button
                         key={opt.id}
@@ -985,15 +1059,15 @@ export default function App() {
 
             <section className="card">
               <div className="card-header">
-                <h2 className="card-title">Privacy & Lock</h2>
+                <h2 className="card-title">{t('settings.privacyTitle')}</h2>
               </div>
               <div className="setting-row">
                 <div>
-                  <div className="setting-label">4-Digit PIN Lock</div>
+                  <div className="setting-label">{t('settings.pinTitle')}</div>
                   <div className="setting-desc">
                     {settings.pin
-                      ? 'Enabled — required when reopening app'
-                      : 'Optional passcode for checking in public'}
+                      ? t('settings.pinEnabledDesc')
+                      : t('settings.pinDisabledDesc')}
                   </div>
                 </div>
                 {settings.pin ? (
@@ -1003,11 +1077,11 @@ export default function App() {
                     style={{ padding: '8px 12px', fontSize: 13 }}
                     onClick={() => {
                       updateSetting({ pin: '' });
-                      showToast('PIN lock removed');
+                      showToast(t('toast.pinDisabled'));
                     }}
                   >
                     <Lock size={14} />
-                    <span>Disable</span>
+                    <span>{t('settings.disable')}</span>
                   </button>
                 ) : (
                   <div style={{ display: 'flex', gap: 6 }}>
@@ -1022,7 +1096,7 @@ export default function App() {
                       onChange={(e) =>
                         setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 4))
                       }
-                      aria-label="New 4-digit PIN"
+                      aria-label={t('settings.pinAria')}
                     />
                     <button
                       type="button"
@@ -1030,7 +1104,7 @@ export default function App() {
                       style={{ padding: '8px 12px', fontSize: 13 }}
                       onClick={handleSavePin}
                     >
-                      Set
+                      {t('settings.set')}
                     </button>
                   </div>
                 )}
@@ -1039,7 +1113,7 @@ export default function App() {
 
             <section className="card">
               <div className="card-header">
-                <h2 className="card-title">Data & Backup</h2>
+                <h2 className="card-title">{t('settings.dataTitle')}</h2>
               </div>
               <p
                 style={{
@@ -1049,8 +1123,7 @@ export default function App() {
                   lineHeight: 1.5,
                 }}
               >
-                All data stays privately on your device in local storage. Export
-                a JSON backup periodically so you never lose your history.
+                {t('settings.dataDesc')}
               </p>
               <div className="btn-row">
                 <button
@@ -1059,7 +1132,7 @@ export default function App() {
                   onClick={handleExportJson}
                 >
                   <Download size={15} />
-                  <span>Export JSON</span>
+                  <span>{t('settings.exportJson')}</span>
                 </button>
                 <button
                   type="button"
@@ -1067,7 +1140,7 @@ export default function App() {
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <Upload size={15} />
-                  <span>Import JSON</span>
+                  <span>{t('settings.importJson')}</span>
                 </button>
                 <input
                   ref={fileInputRef}
@@ -1082,7 +1155,7 @@ export default function App() {
                   onClick={handleLoadDemo}
                 >
                   <RotateCcw size={15} />
-                  <span>Load Sample</span>
+                  <span>{t('settings.loadSample')}</span>
                 </button>
                 <button
                   type="button"
@@ -1090,7 +1163,7 @@ export default function App() {
                   onClick={handleStartFresh}
                 >
                   <Trash2 size={15} />
-                  <span>Clear All</span>
+                  <span>{t('settings.clearAll')}</span>
                 </button>
               </div>
             </section>
@@ -1099,14 +1172,14 @@ export default function App() {
               <div className="card-header" style={{ marginBottom: 4 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Smartphone size={18} color="var(--accent)" />
-                  <h2 className="card-title">Install on iPhone</h2>
+                  <h2 className="card-title">{t('settings.installTitle')}</h2>
                 </div>
               </div>
               <ol className="install-steps">
-                <li>Open your deployed Real Balance link in <strong>Safari</strong>.</li>
-                <li>Tap the <strong>Share</strong> icon at the bottom of Safari.</li>
-                <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
-                <li>Tap <strong>Add</strong> — it launches full-screen like a native app.</li>
+                <li>{t('settings.installStep1')}</li>
+                <li>{t('settings.installStep2')}</li>
+                <li>{t('settings.installStep3')}</li>
+                <li>{t('settings.installStep4')}</li>
               </ol>
             </section>
           </div>
@@ -1126,7 +1199,7 @@ export default function App() {
               onClick={() => setActiveTab(tab.id)}
             >
               <Icon size={21} strokeWidth={isActive ? 2.3 : 1.9} />
-              <span>{tab.label}</span>
+              <span>{t(tab.labelKey)}</span>
             </button>
           );
         })}
@@ -1139,6 +1212,7 @@ export default function App() {
         defaultCategory={defaultModalCategory}
         displayCurrency={currency}
         usdToVnd={usdToVnd}
+        t={t}
         onSave={handleSaveAsset}
         onDelete={handleDeleteAsset}
         onClose={() => setModalOpen(false)}

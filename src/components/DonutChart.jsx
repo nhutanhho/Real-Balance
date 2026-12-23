@@ -7,6 +7,7 @@ export function DonutChart({
   privacyMode,
   activeId,
   onSelect,
+  totalLabel = 'Total',
 }) {
   const size = 176;
   const stroke = 20;
@@ -89,7 +90,7 @@ export function DonutChart({
           </>
         ) : (
           <>
-            <span className="donut-center-label">Total</span>
+            <span className="donut-center-label">{totalLabel}</span>
             <span className="donut-center-value tabular">
               {formatCompact(total, currency, { masked: privacyMode })}
             </span>

@@ -76,16 +76,19 @@ export function formatSignedPercent(pct) {
   return `${sign}${num.toFixed(1)}%`;
 }
 
-export function formatShortDate(iso) {
+export function formatShortDate(iso, lang = 'en') {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
-export function formatFullDate(iso) {
+export function formatFullDate(iso, lang = 'en') {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-US', {
+  return d.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

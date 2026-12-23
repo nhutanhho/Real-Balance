@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Delete } from 'lucide-react';
 
-export function PinLock({ expectedPin, onUnlock }) {
+export function PinLock({ expectedPin, onUnlock, t }) {
   const [entry, setEntry] = useState('');
   const [error, setError] = useState(false);
 
@@ -40,10 +40,10 @@ export function PinLock({ expectedPin, onUnlock }) {
       />
       <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Real Balance</h1>
       <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>
-        {error ? 'Incorrect PIN. Try again.' : 'Enter your 4-digit PIN'}
+        {error ? t('pin.error') : t('pin.prompt')}
       </p>
 
-      <div className="pin-dots" aria-label={`${entry.length} of 4 digits entered`}>
+      <div className="pin-dots" aria-label={`${entry.length} / 4`}>
         {[0, 1, 2, 3].map((i) => (
           <span
             key={i}
@@ -77,7 +77,7 @@ export function PinLock({ expectedPin, onUnlock }) {
           type="button"
           className="pin-key ghost"
           onClick={backspace}
-          aria-label="Backspace"
+          aria-label={t('pin.backspaceAria')}
         >
           <Delete size={22} />
         </button>

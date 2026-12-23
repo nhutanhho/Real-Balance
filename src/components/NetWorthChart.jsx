@@ -1,13 +1,20 @@
 import { useState } from 'react';
 import { formatCompact, formatShortDate } from '../lib/format';
 
-export function NetWorthChart({ points, currency, privacyMode }) {
+export function NetWorthChart({
+  points,
+  currency,
+  privacyMode,
+  lang = 'en',
+  emptyText = 'Save a snapshot to start tracking your net worth trend over time.',
+  todayLabel = 'Today',
+}) {
   const [hoverIdx, setHoverIdx] = useState(null);
 
   if (!points || points.length === 0) {
     return (
       <div className="empty-state" style={{ padding: '24px 12px' }}>
-        <p>Save a snapshot to start tracking your net worth trend over time.</p>
+        <p>{emptyText}</p>
       </div>
     );
   }
@@ -70,7 +77,7 @@ export function NetWorthChart({ points, currency, privacyMode }) {
           {formatCompact(active.value, currency, { masked: privacyMode })}
         </span>
         <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          {active.label || formatShortDate(active.date)}
+          {active.label || formatShortDate(active.date, lang)}
         </span>
       </div>
 
@@ -152,7 +159,7 @@ export function NetWorthChart({ points, currency, privacyMode }) {
           fill="var(--text-muted)"
           textAnchor="start"
         >
-          {formatShortDate(coords[0].date)}
+          {formatShortDate(coords[0].date, lang)}
         </text>
         {coords.length > 1 && (
           <text
@@ -162,9 +169,9 @@ export function NetWorthChart({ points, currency, privacyMode }) {
             fill="var(--text-muted)"
             textAnchor="end"
           >
-            {coords[coords.length - 1].label === 'Today'
-              ? 'Today'
-              : formatShortDate(coords[coords.length - 1].date)}
+            {coords[coords.length - 1].isCurrent
+              ? todayLabel
+              : formatShortDate(coords[coords.length - 1].date, lang)}
           </text>
         )}
       </svg>

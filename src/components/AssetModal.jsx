@@ -15,6 +15,7 @@ export function AssetModal({
   defaultCategory = 'bank',
   displayCurrency,
   usdToVnd,
+  t,
   onSave,
   onDelete,
   onClose,
@@ -91,21 +92,21 @@ export function AssetModal({
     e.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError('Please enter a name for this holding.');
+      setError(t('modal.errorName'));
       return;
     }
 
     if (isBalanceMode) {
       const numBalance = Number(balance);
       if (Number.isNaN(numBalance) || numBalance < 0) {
-        setError('Please enter a valid balance.');
+        setError(t('modal.errorBalance'));
         return;
       }
     } else {
       const numQty = Number(quantity);
       const numPrice = Number(unitPrice);
       if (Number.isNaN(numQty) || numQty < 0 || Number.isNaN(numPrice) || numPrice < 0) {
-        setError('Please enter valid quantity and price values.');
+        setError(t('modal.errorQtyPrice'));
         return;
       }
     }
@@ -131,6 +132,31 @@ export function AssetModal({
     onSave(saved);
   }
 
+  const instLabelKey =
+    category === 'cash'
+      ? 'modal.inst.cash'
+      : category === 'crypto'
+        ? 'modal.inst.crypto'
+        : category === 'gold'
+          ? 'modal.inst.gold'
+          : 'modal.inst.default';
+
+  const instPlaceholderKey =
+    category === 'cash'
+      ? 'modal.instPlaceholder.cash'
+      : category === 'crypto'
+        ? 'modal.instPlaceholder.crypto'
+        : category === 'gold'
+          ? 'modal.instPlaceholder.gold'
+          : 'modal.instPlaceholder.default';
+
+  const priceUnitLabel =
+    category === 'gold'
+      ? unit
+      : category === 'crypto'
+        ? t('modal.priceCoin')
+        : t('modal.priceShare');
+
   return (
     <div
       className="modal-backdrop"
@@ -145,13 +171,13 @@ export function AssetModal({
         <div className="sheet-handle" />
         <div className="modal-header">
           <h2 id="asset-modal-title" className="modal-title">
-            {isEditing ? 'Edit Holding' : 'Add Holding'}
+            {isEditing ? t('modal.editTitle') : t('modal.addTitle')}
           </h2>
           <button
             type="button"
             className="icon-btn"
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label={t('modal.closeAria')}
           >
             <X size={18} />
           </button>
@@ -159,7 +185,7 @@ export function AssetModal({
 
         <form className="form-grid" onSubmit={handleSubmit}>
           <div className="field">
-            <label>Category</label>
+            <label>{t('modal.category')}</label>
             <div className="cat-picker">
               {CATEGORIES.map((cat) => (
                 <button
@@ -169,28 +195,18 @@ export function AssetModal({
                   onClick={() => handlePickCategory(cat.id)}
                 >
                   <CategoryIcon category={cat.id} size={17} />
-                  <span>{cat.label}</span>
+                  <span>{t(`cat.${cat.id}.label`)}</span>
                 </button>
               ))}
             </div>
           </div>
 
           <div className="field">
-            <label htmlFor="asset-name">Name</label>
+            <label htmlFor="asset-name">{t('modal.name')}</label>
             <input
               id="asset-name"
               type="text"
-              placeholder={
-                category === 'bank'
-                  ? 'e.g. Vietcombank Checking'
-                  : category === 'cash'
-                    ? 'e.g. Wallet Cash'
-                    : category === 'stocks'
-                      ? 'e.g. FPT Corporation'
-                      : category === 'crypto'
-                        ? 'e.g. Bitcoin'
-                        : 'e.g. 9999 Gold Rings'
-              }
+              placeholder={t(`modal.placeholder.${category}`)}
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus={!isEditing}
@@ -200,7 +216,7 @@ export function AssetModal({
           <div className="field-row">
             {(category === 'stocks' || category === 'crypto') && (
               <div className="field">
-                <label htmlFor="asset-symbol">Ticker / Symbol</label>
+                <label htmlFor="asset-symbol">{t('modal.symbol')}</label>
                 <input
                   id="asset-symbol"
                   type="text"
@@ -219,27 +235,11 @@ export function AssetModal({
                   : { gridColumn: '1 / -1' }
               }
             >
-              <label htmlFor="asset-inst">
-                {category === 'cash'
-                  ? 'Location'
-                  : category === 'crypto'
-                    ? 'Wallet / Exchange'
-                    : category === 'gold'
-                      ? 'Brand / Storage'
-                      : 'Bank / Broker'}
-              </label>
+              <label htmlFor="asset-inst">{t(instLabelKey)}</label>
               <input
                 id="asset-inst"
                 type="text"
-                placeholder={
-                  category === 'cash'
-                    ? 'Wallet, safe...'
-                    : category === 'crypto'
-                      ? 'Ledger, Binance...'
-                      : category === 'gold'
-                        ? 'SJC, PNJ...'
-                        : 'VCB, TCB, SSI...'
-                }
+                placeholder={t(instPlaceholderKey)}
                 value={institution}
                 onChange={(e) => setInstitution(e.target.value)}
               />
@@ -249,7 +249,7 @@ export function AssetModal({
           {isBalanceMode ? (
             <div className="field-row">
               <div className="field">
-                <label htmlFor="asset-balance">Current Balance</label>
+                <label htmlFor="asset-balance">{t('modal.currentBalance')}</label>
                 <input
                   id="asset-balance"
                   type="number"
@@ -261,7 +261,7 @@ export function AssetModal({
                 />
               </div>
               <div className="field">
-                <label htmlFor="asset-currency">Currency</label>
+                <label htmlFor="asset-currency">{t('modal.currency')}</label>
                 <select
                   id="asset-currency"
                   value={currency}
@@ -277,7 +277,7 @@ export function AssetModal({
               <div className="field-row">
                 <div className="field">
                   <label htmlFor="asset-qty">
-                    {category === 'gold' ? 'Quantity' : 'Amount / Shares'}
+                    {category === 'gold' ? t('modal.qtyGold') : t('modal.qtyDefault')}
                   </label>
                   <input
                     id="asset-qty"
@@ -291,7 +291,7 @@ export function AssetModal({
                 </div>
                 {category === 'gold' ? (
                   <div className="field">
-                    <label htmlFor="asset-unit">Unit</label>
+                    <label htmlFor="asset-unit">{t('modal.unit')}</label>
                     <select
                       id="asset-unit"
                       value={unit}
@@ -299,14 +299,14 @@ export function AssetModal({
                     >
                       {GOLD_UNITS.map((u) => (
                         <option key={u.id} value={u.id}>
-                          {u.label}
+                          {t(`unit.${u.id}`)}
                         </option>
                       ))}
                     </select>
                   </div>
                 ) : (
                   <div className="field">
-                    <label htmlFor="asset-currency">Currency</label>
+                    <label htmlFor="asset-currency">{t('modal.currency')}</label>
                     <select
                       id="asset-currency"
                       value={currency}
@@ -325,7 +325,7 @@ export function AssetModal({
                   style={category === 'gold' ? undefined : { gridColumn: '1 / -1' }}
                 >
                   <label htmlFor="asset-price">
-                    Price per {category === 'gold' ? unit : category === 'crypto' ? 'coin' : 'share'}
+                    {t('modal.pricePer', { unit: priceUnitLabel })}
                   </label>
                   <input
                     id="asset-price"
@@ -339,7 +339,7 @@ export function AssetModal({
                 </div>
                 {category === 'gold' && (
                   <div className="field">
-                    <label htmlFor="asset-currency-gold">Currency</label>
+                    <label htmlFor="asset-currency-gold">{t('modal.currency')}</label>
                     <select
                       id="asset-currency-gold"
                       value={currency}
@@ -355,18 +355,20 @@ export function AssetModal({
           )}
 
           <div className="field">
-            <label htmlFor="asset-note">Note (optional)</label>
+            <label htmlFor="asset-note">{t('modal.note')}</label>
             <input
               id="asset-note"
               type="text"
-              placeholder="Emergency fund, long-term hold..."
+              placeholder={t('modal.notePlaceholder')}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
 
           <div className="computed-preview">
-            <span style={{ color: 'var(--text-secondary)' }}>Estimated Value</span>
+            <span style={{ color: 'var(--text-secondary)' }}>
+              {t('modal.estimatedValue')}
+            </span>
             <div style={{ textAlign: 'right' }}>
               <strong className="tabular">{formatMoney(nativeTotal, currency)}</strong>
               {currency !== displayCurrency && (
@@ -389,18 +391,18 @@ export function AssetModal({
                 type="button"
                 className="btn btn-danger"
                 onClick={() => onDelete(asset.id)}
-                aria-label="Delete holding"
+                aria-label={t('modal.deleteAria')}
               >
                 <Trash2 size={16} />
-                <span>Delete</span>
+                <span>{t('modal.delete')}</span>
               </button>
             )}
             <div className="modal-footer-right">
               <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Cancel
+                {t('modal.cancel')}
               </button>
               <button type="submit" className="btn btn-primary">
-                {isEditing ? 'Save Changes' : 'Add Holding'}
+                {isEditing ? t('modal.saveChanges') : t('modal.addTitle')}
               </button>
             </div>
           </div>
