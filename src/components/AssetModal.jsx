@@ -283,7 +283,11 @@ export function AssetModal({
               <div className="field-row">
                 <div className="field">
                   <label htmlFor="asset-qty">
-                    {category === 'gold' ? t('modal.qtyGold') : t('modal.qtyDefault')}
+                    {category === 'gold'
+                      ? t('modal.qtyGold')
+                      : category === 'crypto'
+                        ? t('modal.qtyCrypto')
+                        : t('modal.qtyDefault')}
                   </label>
                   <input
                     id="asset-qty"
