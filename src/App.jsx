@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Home,
+  Link2,
   Lock,
   Plus,
   RefreshCw,
@@ -41,10 +42,12 @@ import {
   loadState,
   saveState,
 } from './lib/storage';
+import { fetchWalletHoldings } from './lib/wallet';
 import { CategoryBadge } from './components/CategoryIcon';
 import { DonutChart } from './components/DonutChart';
 import { NetWorthChart } from './components/NetWorthChart';
 import { AssetModal } from './components/AssetModal';
+import { WalletModal } from './components/WalletModal';
 import { PinLock } from './components/PinLock';
 
 const TABS = [
@@ -63,6 +66,7 @@ export default function App() {
   const [chartRange, setChartRange] = useState('6M');
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState(null);
   const [defaultModalCategory, setDefaultModalCategory] = useState('bank');
 
@@ -77,7 +81,7 @@ export default function App() {
   const fileInputRef = useRef(null);
   const toastTimerRef = useRef(null);
 
-  const { assets, snapshots, settings } = state;
+  const { assets, snapshots, wallets = [], settings } = state;
   const currency = settings.currency;
   const usdToVnd = settings.usdToVnd;
   const privacyMode = settings.privacyMode;
@@ -307,8 +311,9 @@ export default function App() {
         }
       }
 
-      const nextAssets = assets.map((a) => {
-        if (a.category === 'crypto' && a.symbol) {
+      // Re-sync any tracked on-chain wallets
+      let nextAssets = assets.map((a) => {
+        if (a.category === 'crypto' && a.symbol && a.source !== 'wallet') {
           const sym = a.symbol.toUpperCase();
           const quote = cryptoMap[sym];
           if (quote) {
@@ -325,6 +330,21 @@ export default function App() {
         }
         return a;
       });
+
+      if (wallets.length > 0) {
+        for (const w of wallets) {
+          try {
+            const res = await fetchWalletHoldings(w.address, w.label);
+            nextAssets = [
+              ...nextAssets.filter((a) => a.walletAddress !== res.address),
+              ...res.holdings,
+            ];
+            updatedCount += res.holdings.length;
+          } catch {
+            // Keep existing balances if RPC unreachable
+          }
+        }
+      }
 
       setState((prev) => ({
         ...prev,
@@ -345,6 +365,52 @@ export default function App() {
     } finally {
       setRefreshing(false);
     }
+  }
+
+  async function handleSyncWallet(address, walletLabel, mode = 'watch') {
+    const cleanLabel = (walletLabel || 'OKX Wallet').trim();
+    const res = await fetchWalletHoldings(address, cleanLabel);
+
+    setState((prev) => {
+      const existingWallets = Array.isArray(prev.wallets) ? prev.wallets : [];
+      const walletEntry = {
+        address: res.address,
+        label: cleanLabel,
+        mode,
+        lastSyncedAt: res.syncedAt,
+      };
+      const hasWallet = existingWallets.some((w) => w.address === res.address);
+      const nextWallets = hasWallet
+        ? existingWallets.map((w) => (w.address === res.address ? walletEntry : w))
+        : [...existingWallets, walletEntry];
+
+      const keptAssets = prev.assets.filter(
+        (a) => a.walletAddress !== res.address
+      );
+      return {
+        ...prev,
+        wallets: nextWallets,
+        assets: [...keptAssets, ...res.holdings],
+      };
+    });
+
+    if (res.holdings.length > 0) {
+      showToast(
+        t('toast.walletSynced', { count: res.holdings.length, label: cleanLabel })
+      );
+    } else {
+      showToast(t('toast.walletSyncedEmpty', { label: cleanLabel }));
+    }
+  }
+
+  function handleRemoveWallet(address) {
+    const clean = (address || '').toLowerCase();
+    setState((prev) => ({
+      ...prev,
+      wallets: (prev.wallets || []).filter((w) => w.address !== clean),
+      assets: prev.assets.filter((a) => a.walletAddress !== clean),
+    }));
+    showToast(t('toast.walletRemoved'));
   }
 
   function handleExportJson() {
@@ -737,6 +803,42 @@ export default function App() {
               ))}
             </div>
 
+            {assetFilter === 'crypto' && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  padding: '10px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border)',
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>
+                    {t('settings.walletsTitle')}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {wallets.length > 0
+                      ? `${wallets.length} ${t('wallet.connectedTitle').toLowerCase()}`
+                      : t('settings.walletsDesc')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: '8px 12px', fontSize: 13, flexShrink: 0 }}
+                  onClick={() => setWalletModalOpen(true)}
+                >
+                  <Link2 size={14} />
+                  <span>{t('wallet.openButton')}</span>
+                </button>
+              </div>
+            )}
+
             {groupedAssets.length === 0 ? (
               <div className="card empty-state">
                 <Wallet size={28} color="var(--text-muted)" />
@@ -1059,6 +1161,31 @@ export default function App() {
 
             <section className="card">
               <div className="card-header">
+                <h2 className="card-title">{t('settings.walletsTitle')}</h2>
+              </div>
+              <div className="setting-row">
+                <div>
+                  <div className="setting-label">
+                    {wallets.length > 0
+                      ? `${t('wallet.connectedTitle')} (${wallets.length})`
+                      : t('wallet.openButton')}
+                  </div>
+                  <div className="setting-desc">{t('settings.walletsDesc')}</div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: '8px 12px', fontSize: 13 }}
+                  onClick={() => setWalletModalOpen(true)}
+                >
+                  <Link2 size={14} />
+                  <span>{t('settings.manageWallets')}</span>
+                </button>
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-header">
                 <h2 className="card-title">{t('settings.privacyTitle')}</h2>
               </div>
               <div className="setting-row">
@@ -1216,6 +1343,16 @@ export default function App() {
         onSave={handleSaveAsset}
         onDelete={handleDeleteAsset}
         onClose={() => setModalOpen(false)}
+      />
+
+      {/* Connect / Track Crypto Wallet Modal */}
+      <WalletModal
+        open={walletModalOpen}
+        wallets={wallets}
+        t={t}
+        onSyncAddress={handleSyncWallet}
+        onRemoveWallet={handleRemoveWallet}
+        onClose={() => setWalletModalOpen(false)}
       />
 
       {toast && (

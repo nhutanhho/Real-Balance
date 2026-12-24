@@ -70,6 +70,9 @@ export const CRYPTO_COINGECKO_IDS = {
   AVAX: 'avalanche-2',
   DOT: 'polkadot',
   LINK: 'chainlink',
+  POL: 'polygon-ecosystem-token',
+  MATIC: 'matic-network',
+  WBTC: 'bitcoin',
 };
 
 export const DEFAULT_USD_TO_VND = 25400;

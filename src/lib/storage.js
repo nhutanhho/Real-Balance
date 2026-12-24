@@ -163,6 +163,7 @@ export function buildDemoState() {
   return {
     assets,
     snapshots,
+    wallets: [],
     settings: {
       currency: 'VND',
       usdToVnd: DEFAULT_USD_TO_VND,
@@ -180,6 +181,7 @@ export function buildEmptyState(currentSettings = {}) {
   return {
     assets: [],
     snapshots: [],
+    wallets: [],
     settings: {
       currency: currentSettings.currency || 'VND',
       usdToVnd: currentSettings.usdToVnd || DEFAULT_USD_TO_VND,
@@ -204,6 +206,7 @@ export function loadState() {
     return {
       assets: parsed.assets,
       snapshots: Array.isArray(parsed.snapshots) ? parsed.snapshots : [],
+      wallets: Array.isArray(parsed.wallets) ? parsed.wallets : [],
       settings: {
         currency: 'VND',
         usdToVnd: DEFAULT_USD_TO_VND,
