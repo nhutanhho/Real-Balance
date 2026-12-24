@@ -89,6 +89,19 @@ async function okxGet(env, requestPath) {
   return payload.data || [];
 }
 
+async function okxPublicGet(requestPath) {
+  const res = await fetch(`${OKX_BASE_URL}${requestPath}`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || !payload || payload.code !== '0') {
+    const msg = payload?.msg || `OKX HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return payload.data || [];
+}
+
 function isAuthorized(env, request) {
   const expected = (env.PROXY_TOKEN || '').trim();
   if (!expected) return true;
@@ -144,17 +157,33 @@ export default {
     }
 
     try {
-      const [tradingResult, fundingResult] = await Promise.allSettled([
+      const [
+        tradingResult,
+        fundingResult,
+        savingsResult,
+        stakingResult,
+        tickersResult,
+      ] = await Promise.allSettled([
         okxGet(env, '/api/v5/account/balance'),
         okxGet(env, '/api/v5/asset/balances'),
+        okxGet(env, '/api/v5/finance/savings/balance'),
+        okxGet(env, '/api/v5/finance/staking-defi/orders-active'),
+        okxPublicGet('/api/v5/market/tickers?instType=SPOT'),
       ]);
 
-      if (tradingResult.status === 'rejected' && fundingResult.status === 'rejected') {
+      if (
+        tradingResult.status === 'rejected' &&
+        fundingResult.status === 'rejected' &&
+        savingsResult.status === 'rejected' &&
+        stakingResult.status === 'rejected'
+      ) {
         return jsonResponse(
           {
             error:
               tradingResult.reason?.message ||
               fundingResult.reason?.message ||
+              savingsResult.reason?.message ||
+              stakingResult.reason?.message ||
               'Failed to reach OKX API',
           },
           502,
@@ -175,6 +204,7 @@ export default {
           quantity: 0,
           trading: 0,
           funding: 0,
+          earn: 0,
           usdValue: 0,
         };
         existing.quantity += amount;
@@ -198,7 +228,45 @@ export default {
         }
       }
 
-      // Compute approximate unitPrice from trading eqUsd when available
+      // Earn: Simple Earn / Flexible Savings
+      if (savingsResult.status === 'fulfilled') {
+        for (const row of savingsResult.value || []) {
+          addAmount(row.ccy, row.amt, 0, 'earn');
+        }
+      }
+
+      // Earn: Staking / DeFi / On-chain Earn active orders
+      if (stakingResult.status === 'fulfilled') {
+        for (const order of stakingResult.value || []) {
+          const invested = Array.isArray(order.investData) ? order.investData : [];
+          for (const inv of invested) {
+            addAmount(inv.ccy, inv.amt, 0, 'earn');
+          }
+        }
+      }
+
+      // Build SPOT USD price lookup so Funding & Earn-only coins are valued accurately
+      const tickerPrices = new Map();
+      const tickerPriority = new Map();
+      if (tickersResult.status === 'fulfilled') {
+        const quoteRank = { USDT: 3, USDC: 2, USD: 1 };
+        for (const row of tickersResult.value || []) {
+          const instId = String(row.instId || '').toUpperCase();
+          const sep = instId.indexOf('-');
+          if (sep === -1) continue;
+          const base = instId.slice(0, sep);
+          const quote = instId.slice(sep + 1);
+          const rank = quoteRank[quote];
+          const last = Number(row.last) || 0;
+          if (!rank || last <= 0) continue;
+          if ((tickerPriority.get(base) || 0) < rank) {
+            tickerPriority.set(base, rank);
+            tickerPrices.set(base, last);
+          }
+        }
+      }
+
+      // Compute unitPrice from trading eqUsd, stablecoin peg, or OKX SPOT ticker
       const balances = [];
       for (const item of bySymbol.values()) {
         const isStable = ['USDT', 'USDC', 'USD', 'FDUSD', 'DAI'].includes(item.symbol);
@@ -210,10 +278,12 @@ export default {
           unitPrice = item.usdValue / item.trading;
         } else if (isStable) {
           unitPrice = 1;
+        } else if (tickerPrices.get(item.symbol) > 0) {
+          unitPrice = tickerPrices.get(item.symbol);
         }
 
         const totalUsd =
-          item.usdValue > 0 && item.funding === 0
+          item.usdValue > 0 && item.funding === 0 && item.earn === 0
             ? item.usdValue
             : unitPrice > 0
               ? item.quantity * unitPrice
@@ -224,6 +294,7 @@ export default {
           quantity: Number(item.quantity.toFixed(8)),
           trading: Number(item.trading.toFixed(8)),
           funding: Number(item.funding.toFixed(8)),
+          earn: Number(item.earn.toFixed(8)),
           unitPrice: Number(unitPrice.toFixed(6)),
           usdValue: Number(totalUsd.toFixed(2)),
         });
@@ -242,6 +313,12 @@ export default {
               : []),
             ...(fundingResult.status === 'rejected'
               ? [`Funding account: ${fundingResult.reason?.message || 'unavailable'}`]
+              : []),
+            ...(savingsResult.status === 'rejected'
+              ? [`Earn (Savings): ${savingsResult.reason?.message || 'unavailable'}`]
+              : []),
+            ...(stakingResult.status === 'rejected'
+              ? [`Earn (Staking/DeFi): ${stakingResult.reason?.message || 'unavailable'}`]
               : []),
           ],
         },

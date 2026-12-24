@@ -62,6 +62,7 @@ export async function fetchOkxExchangeHoldings(rawProxyUrl, accessToken = '') {
     const parts = [];
     if (item.trading > 0) parts.push(`Trading: ${Number(item.trading).toFixed(4).replace(/\.?0+$/, '')}`);
     if (item.funding > 0) parts.push(`Funding: ${Number(item.funding).toFixed(4).replace(/\.?0+$/, '')}`);
+    if (item.earn > 0) parts.push(`Earn: ${Number(item.earn).toFixed(4).replace(/\.?0+$/, '')}`);
 
     return {
       id: `okx_ex_${symbol.toLowerCase()}`,

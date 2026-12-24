@@ -1,9 +1,9 @@
 # OKX Exchange Read-Only Proxy (Cloudflare Worker)
 
-A tiny, zero-dependency Cloudflare Worker that lets **Real Balance** read your OKX Exchange **Trading** and **Funding** balances securely without exposing your API credentials in the browser or hitting CORS errors.
+A tiny, zero-dependency Cloudflare Worker that lets **Real Balance** read your OKX Exchange **Trading**, **Funding**, and **Earn** (Simple Earn / Savings & Staking/DeFi) balances securely without exposing your API credentials in the browser or hitting CORS errors.
 
 - **Cost:** \$0/month on Cloudflare Workers Free tier (100,000 requests/day, never pauses).
-- **Security:** Your OKX credentials live strictly as encrypted Worker secrets. Only **read-only** `GET` endpoints are called (`/api/v5/account/balance` and `/api/v5/asset/balances`).
+- **Security:** Your OKX credentials live strictly as encrypted Worker secrets. Only **read-only** `GET` endpoints are called (`/api/v5/account/balance`, `/api/v5/asset/balances`, `/api/v5/finance/savings/balance`, and `/api/v5/finance/staking-defi/orders-active`).
 
 ## 1. Create a Read-Only OKX API Key
 
