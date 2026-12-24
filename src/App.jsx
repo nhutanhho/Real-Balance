@@ -30,6 +30,7 @@ import {
   formatSignedPercent,
   getAssetNativeValue,
   getAssetValueInCurrency,
+  getWeekKey,
   makeId,
 } from './lib/format';
 import { createTranslator, LANGUAGES } from './lib/i18n';
@@ -125,6 +126,65 @@ export default function App() {
     // Run once on initial mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Automatically save one snapshot per ISO week when enabled (skips demo mode)
+  useEffect(() => {
+    if (!unlocked) return;
+    if (settings.isDemo) return;
+    if (settings.autoWeeklySnapshot === false) return;
+    if (assets.length === 0) return;
+
+    const weekKey = getWeekKey(new Date());
+    if (!weekKey || settings.lastAutoSnapshotWeek === weekKey) return;
+
+    const hasSnapshotThisWeek = snapshots.some(
+      (s) => (s.weekKey || getWeekKey(s.date)) === weekKey
+    );
+    if (hasSnapshotThisWeek) return;
+
+    setState((prev) => {
+      if (
+        prev.settings.isDemo ||
+        prev.settings.autoWeeklySnapshot === false ||
+        prev.assets.length === 0 ||
+        prev.settings.lastAutoSnapshotWeek === weekKey
+      ) {
+        return prev;
+      }
+      const alreadyExists = prev.snapshots.some(
+        (s) => (s.weekKey || getWeekKey(s.date)) === weekKey
+      );
+      if (alreadyExists) return prev;
+
+      const snap = {
+        id: makeId(),
+        date: new Date().toISOString(),
+        totalVnd: computeTotalVnd(prev.assets, prev.settings.usdToVnd),
+        usdToVnd: prev.settings.usdToVnd,
+        auto: true,
+        weekKey,
+        note: t('history.autoNote', { count: prev.assets.length }),
+      };
+      return {
+        ...prev,
+        snapshots: [...prev.snapshots, snap],
+        settings: {
+          ...prev.settings,
+          lastAutoSnapshotWeek: weekKey,
+        },
+      };
+    });
+
+    showToast(t('toast.weeklySnapshotSaved'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    unlocked,
+    settings.isDemo,
+    settings.autoWeeklySnapshot,
+    settings.lastAutoSnapshotWeek,
+    assets.length,
+    snapshots,
+  ]);
 
   function showToast(msg) {
     setToast(msg);
@@ -274,11 +334,13 @@ export default function App() {
   }
 
   function handleSaveSnapshot() {
+    const now = new Date();
     const snap = {
       id: makeId(),
-      date: new Date().toISOString(),
+      date: now.toISOString(),
       totalVnd,
       usdToVnd,
+      weekKey: getWeekKey(now),
       note: t('history.snapshotNote', { count: assets.length }),
     };
     setState((prev) => ({
@@ -1214,6 +1276,38 @@ export default function App() {
                     }}
                     aria-label={t('settings.fxRateAria')}
                   />
+                </div>
+
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-label">
+                      {t('settings.autoWeeklySnapshot')}
+                    </div>
+                    <div className="setting-desc">
+                      {t('settings.autoWeeklySnapshotDesc')}
+                    </div>
+                  </div>
+                  <div className="segmented">
+                    {[
+                      { value: true, label: t('settings.on') },
+                      { value: false, label: t('settings.off') },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.value)}
+                        type="button"
+                        className={
+                          (settings.autoWeeklySnapshot !== false) === opt.value
+                            ? 'active'
+                            : ''
+                        }
+                        onClick={() =>
+                          updateSetting({ autoWeeklySnapshot: opt.value })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="setting-row">

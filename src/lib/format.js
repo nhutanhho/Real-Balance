@@ -95,6 +95,17 @@ export function formatFullDate(iso, lang = 'en') {
   });
 }
 
+export function getWeekKey(input = new Date()) {
+  const src = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(src.getTime())) return '';
+  const d = new Date(Date.UTC(src.getFullYear(), src.getMonth(), src.getDate()));
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
 export function makeId() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID();

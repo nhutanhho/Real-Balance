@@ -176,6 +176,8 @@ export function buildDemoState() {
       okxProxyUrl: '',
       okxProxyToken: '',
       okxLastSyncedAt: null,
+      autoWeeklySnapshot: true,
+      lastAutoSnapshotWeek: null,
     },
   };
 }
@@ -197,6 +199,11 @@ export function buildEmptyState(currentSettings = {}) {
       okxProxyUrl: currentSettings.okxProxyUrl || '',
       okxProxyToken: currentSettings.okxProxyToken || '',
       okxLastSyncedAt: currentSettings.okxLastSyncedAt || null,
+      autoWeeklySnapshot:
+        currentSettings.autoWeeklySnapshot !== undefined
+          ? currentSettings.autoWeeklySnapshot
+          : true,
+      lastAutoSnapshotWeek: null,
     },
   };
 }
@@ -225,6 +232,8 @@ export function loadState() {
         okxProxyUrl: '',
         okxProxyToken: '',
         okxLastSyncedAt: null,
+        autoWeeklySnapshot: true,
+        lastAutoSnapshotWeek: null,
         ...(parsed.settings || {}),
       },
     };
