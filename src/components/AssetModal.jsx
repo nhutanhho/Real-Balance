@@ -66,7 +66,9 @@ export function AssetModal({
 
   if (!open) return null;
 
-  const isBalanceMode = category === 'bank' || category === 'cash';
+  const isBalanceMode =
+    category === 'bank' || category === 'cash' || category === 'debt';
+  const isDebt = category === 'debt';
   const draft = {
     category,
     currency,
@@ -145,7 +147,9 @@ export function AssetModal({
         ? 'modal.inst.crypto'
         : category === 'gold'
           ? 'modal.inst.gold'
-          : 'modal.inst.default';
+          : category === 'debt'
+            ? 'modal.inst.debt'
+            : 'modal.inst.default';
 
   const instPlaceholderKey =
     category === 'cash'
@@ -154,7 +158,9 @@ export function AssetModal({
         ? 'modal.instPlaceholder.crypto'
         : category === 'gold'
           ? 'modal.instPlaceholder.gold'
-          : 'modal.instPlaceholder.default';
+          : category === 'debt'
+            ? 'modal.instPlaceholder.debt'
+            : 'modal.instPlaceholder.default';
 
   const priceUnitLabel =
     category === 'gold'
@@ -255,7 +261,9 @@ export function AssetModal({
           {isBalanceMode ? (
             <div className="field-row">
               <div className="field">
-                <label htmlFor="asset-balance">{t('modal.currentBalance')}</label>
+                <label htmlFor="asset-balance">
+                  {isDebt ? t('modal.amountOwed') : t('modal.currentBalance')}
+                </label>
                 <input
                   id="asset-balance"
                   type="text"
@@ -369,7 +377,9 @@ export function AssetModal({
             <input
               id="asset-note"
               type="text"
-              placeholder={t('modal.notePlaceholder')}
+              placeholder={
+                isDebt ? t('modal.notePlaceholder.debt') : t('modal.notePlaceholder')
+              }
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -377,13 +387,20 @@ export function AssetModal({
 
           <div className="computed-preview">
             <span style={{ color: 'var(--text-secondary)' }}>
-              {t('modal.estimatedValue')}
+              {isDebt ? t('modal.deductedFromNetWorth') : t('modal.estimatedValue')}
             </span>
             <div style={{ textAlign: 'right' }}>
-              <strong className="tabular">{formatMoney(nativeTotal, currency)}</strong>
+              <strong
+                className="tabular"
+                style={isDebt && nativeTotal > 0 ? { color: 'var(--negative)' } : undefined}
+              >
+                {isDebt && nativeTotal > 0 ? '-' : ''}
+                {formatMoney(nativeTotal, currency)}
+              </strong>
               {currency !== displayCurrency && (
                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }} className="tabular">
-                  ≈ {formatMoney(convertedTotal, displayCurrency)}
+                  ≈ {isDebt && convertedTotal > 0 ? '-' : ''}
+                  {formatMoney(convertedTotal, displayCurrency)}
                 </div>
               )}
             </div>

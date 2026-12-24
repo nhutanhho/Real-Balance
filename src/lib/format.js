@@ -1,6 +1,14 @@
+export function isDebtAsset(asset) {
+  return asset?.category === 'debt';
+}
+
 export function getAssetNativeValue(asset) {
   if (!asset) return 0;
-  if (asset.category === 'bank' || asset.category === 'cash') {
+  if (
+    asset.category === 'bank' ||
+    asset.category === 'cash' ||
+    asset.category === 'debt'
+  ) {
     return Number(asset.balance) || 0;
   }
   const qty = Number(asset.quantity) || 0;

@@ -202,6 +202,20 @@ export default function App() {
     [totalVnd, currency, usdToVnd]
   );
 
+  const { grossAssetsDisplay, totalDebtDisplay } = useMemo(() => {
+    let gross = 0;
+    let debt = 0;
+    for (const a of assets) {
+      const val = getAssetValueInCurrency(a, currency, usdToVnd);
+      if (a.category === 'debt') {
+        debt += val;
+      } else {
+        gross += val;
+      }
+    }
+    return { grossAssetsDisplay: gross, totalDebtDisplay: debt };
+  }, [assets, currency, usdToVnd]);
+
   const categorySummary = useMemo(() => {
     return CATEGORIES.map((cat) => {
       const items = assets.filter((a) => a.category === cat.id);
@@ -215,10 +229,15 @@ export default function App() {
         fullLabel: t(`cat.${cat.id}.full`),
         count: items.length,
         value,
-        pct: totalDisplay > 0 ? (value / totalDisplay) * 100 : 0,
+        pct: grossAssetsDisplay > 0 ? (value / grossAssetsDisplay) * 100 : 0,
       };
     });
-  }, [assets, currency, usdToVnd, totalDisplay, t]);
+  }, [assets, currency, usdToVnd, grossAssetsDisplay, t]);
+
+  const assetDonutSegments = useMemo(
+    () => categorySummary.filter((c) => !c.isLiability),
+    [categorySummary]
+  );
 
   const sortedSnapshots = useMemo(() => {
     return [...snapshots].sort(
@@ -750,6 +769,17 @@ export default function App() {
                 {formatMoney(totalDisplay, currency, { masked: privacyMode })}
               </div>
 
+              {totalDebtDisplay > 0 && (
+                <div className="hero-meta tabular" style={{ marginBottom: 8 }}>
+                  {t('hero.assets')}:{' '}
+                  {formatMoney(grossAssetsDisplay, currency, { masked: privacyMode })}{' '}
+                  · {t('hero.debt')}:{' '}
+                  {privacyMode
+                    ? '••••'
+                    : `-${formatMoney(totalDebtDisplay, currency)}`}
+                </div>
+              )}
+
               <div className="hero-subrow">
                 {deltaInfo ? (
                   <span
@@ -838,12 +868,15 @@ export default function App() {
 
               <div className="allocation-layout">
                 <DonutChart
-                  segments={categorySummary}
-                  total={totalDisplay}
+                  segments={assetDonutSegments}
+                  total={grossAssetsDisplay}
                   currency={currency}
                   privacyMode={privacyMode}
                   activeId={activeDonutCat}
-                  onSelect={setActiveDonutCat}
+                  onSelect={(id) => {
+                    const seg = categorySummary.find((c) => c.id === id);
+                    setActiveDonutCat(seg?.isLiability ? null : id);
+                  }}
                   totalLabel={t('overview.donutTotal')}
                 />
 
@@ -855,7 +888,9 @@ export default function App() {
                       className={`category-row ${
                         activeDonutCat === cat.id ? 'highlighted' : ''
                       }`}
-                      onMouseEnter={() => setActiveDonutCat(cat.id)}
+                      onMouseEnter={() => {
+                        if (!cat.isLiability) setActiveDonutCat(cat.id);
+                      }}
                       onMouseLeave={() => setActiveDonutCat(null)}
                       onClick={() => {
                         setAssetFilter(cat.id);
@@ -872,13 +907,25 @@ export default function App() {
                         </div>
                       </div>
                       <div className="category-right">
-                        <div className="cat-value tabular">
+                        <div
+                          className="cat-value tabular"
+                          style={
+                            cat.isLiability && cat.value > 0
+                              ? { color: 'var(--negative)' }
+                              : undefined
+                          }
+                        >
+                          {cat.isLiability && cat.value > 0 && !privacyMode ? '-' : ''}
                           {formatMoney(cat.value, currency, {
                             masked: privacyMode,
                           })}
                         </div>
                         <div className="cat-pct tabular">
-                          {privacyMode ? '••%' : `${cat.pct.toFixed(1)}%`}
+                          {privacyMode
+                            ? '••%'
+                            : cat.isLiability
+                              ? t('overview.ofAssets', { pct: cat.pct.toFixed(1) })
+                              : `${cat.pct.toFixed(1)}%`}
                         </div>
                       </div>
                     </button>
@@ -1015,7 +1062,15 @@ export default function App() {
                   <section key={group.id} className="asset-group">
                     <div className="asset-group-header">
                       <span>{group.fullLabel}</span>
-                      <span className="tabular">
+                      <span
+                        className="tabular"
+                        style={
+                          group.isLiability && groupTotal > 0
+                            ? { color: 'var(--negative)' }
+                            : undefined
+                        }
+                      >
+                        {group.isLiability && groupTotal > 0 && !privacyMode ? '-' : ''}
                         {formatMoney(groupTotal, currency, {
                           masked: privacyMode,
                         })}
@@ -1023,6 +1078,7 @@ export default function App() {
                     </div>
 
                     {group.items.map((item) => {
+                      const isDebt = item.category === 'debt';
                       const valDisplay = getAssetValueInCurrency(
                         item,
                         currency,
@@ -1030,7 +1086,11 @@ export default function App() {
                       );
                       const nativeVal = getAssetNativeValue(item);
                       const detailParts = [];
-                      if (item.category === 'bank' || item.category === 'cash') {
+                      if (
+                        item.category === 'bank' ||
+                        item.category === 'cash' ||
+                        item.category === 'debt'
+                      ) {
                         if (item.institution) detailParts.push(item.institution);
                         if (item.note) detailParts.push(item.note);
                       } else if (item.category === 'gold') {
@@ -1070,13 +1130,22 @@ export default function App() {
                             }}
                           >
                             <div className="asset-card-right">
-                              <div className="asset-value tabular">
+                              <div
+                                className="asset-value tabular"
+                                style={
+                                  isDebt && valDisplay > 0
+                                    ? { color: 'var(--negative)' }
+                                    : undefined
+                                }
+                              >
+                                {isDebt && valDisplay > 0 && !privacyMode ? '-' : ''}
                                 {formatMoney(valDisplay, currency, {
                                   masked: privacyMode,
                                 })}
                               </div>
                               {item.currency !== currency && !privacyMode && (
                                 <div className="asset-native tabular">
+                                  {isDebt && nativeVal > 0 ? '-' : ''}
                                   {formatMoney(nativeVal, item.currency)}
                                 </div>
                               )}

@@ -44,6 +44,16 @@ export const CATEGORIES = [
     defaultCurrency: 'VND',
     mode: 'gold',
   },
+  {
+    id: 'debt',
+    label: 'Debt',
+    fullLabel: 'Debts & Loans',
+    color: 'var(--cat-debt)',
+    soft: 'var(--cat-debt-soft)',
+    defaultCurrency: 'VND',
+    mode: 'balance',
+    isLiability: true,
+  },
 ];
 
 export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));

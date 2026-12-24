@@ -251,10 +251,10 @@ export function saveState(state) {
 }
 
 export function computeTotalVnd(assets, usdToVnd) {
-  return assets.reduce(
-    (sum, asset) => sum + getAssetValueInCurrency(asset, 'VND', usdToVnd),
-    0
-  );
+  return assets.reduce((sum, asset) => {
+    const val = getAssetValueInCurrency(asset, 'VND', usdToVnd);
+    return asset.category === 'debt' ? sum - val : sum + val;
+  }, 0);
 }
 
 export async function fetchLiveExchangeRate() {

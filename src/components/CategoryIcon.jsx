@@ -1,6 +1,7 @@
 import {
   Banknote,
   Coins,
+  CreditCard,
   Gem,
   Landmark,
   TrendingUp,
@@ -13,6 +14,7 @@ const ICONS = {
   stocks: TrendingUp,
   crypto: Coins,
   gold: Gem,
+  debt: CreditCard,
 };
 
 export function CategoryIcon({ category, size = 18 }) {
