@@ -6,6 +6,8 @@ import {
   formatMoney,
   getAssetNativeValue,
   makeId,
+  parseDecimalInput,
+  sanitizeDecimalInput,
 } from '../lib/format';
 import { CategoryIcon } from './CategoryIcon';
 
@@ -68,9 +70,9 @@ export function AssetModal({
   const draft = {
     category,
     currency,
-    balance: Number(balance) || 0,
-    quantity: Number(quantity) || 0,
-    unitPrice: Number(unitPrice) || 0,
+    balance: parseDecimalInput(balance) || 0,
+    quantity: parseDecimalInput(quantity) || 0,
+    unitPrice: parseDecimalInput(unitPrice) || 0,
   };
   const nativeTotal = getAssetNativeValue(draft);
   const convertedTotal = convertCurrency(
@@ -96,19 +98,23 @@ export function AssetModal({
       return;
     }
 
+    const numBalance = parseDecimalInput(balance);
+    const numQty = parseDecimalInput(quantity);
+    const numPrice = parseDecimalInput(unitPrice);
+
     if (isBalanceMode) {
-      const numBalance = Number(balance);
       if (Number.isNaN(numBalance) || numBalance < 0) {
         setError(t('modal.errorBalance'));
         return;
       }
-    } else {
-      const numQty = Number(quantity);
-      const numPrice = Number(unitPrice);
-      if (Number.isNaN(numQty) || numQty < 0 || Number.isNaN(numPrice) || numPrice < 0) {
-        setError(t('modal.errorQtyPrice'));
-        return;
-      }
+    } else if (
+      Number.isNaN(numQty) ||
+      numQty < 0 ||
+      Number.isNaN(numPrice) ||
+      numPrice < 0
+    ) {
+      setError(t('modal.errorQtyPrice'));
+      return;
     }
 
     const saved = {
@@ -119,10 +125,10 @@ export function AssetModal({
       institution: institution.trim(),
       currency,
       ...(isBalanceMode
-        ? { balance: Number(balance) || 0 }
+        ? { balance: numBalance }
         : {
-            quantity: Number(quantity) || 0,
-            unitPrice: Number(unitPrice) || 0,
+            quantity: numQty,
+            unitPrice: numPrice,
             ...(category === 'gold' ? { unit } : {}),
           }),
       note: note.trim(),
@@ -252,12 +258,12 @@ export function AssetModal({
                 <label htmlFor="asset-balance">{t('modal.currentBalance')}</label>
                 <input
                   id="asset-balance"
-                  type="number"
-                  step="any"
+                  type="text"
                   inputMode="decimal"
+                  autoComplete="off"
                   placeholder="0"
                   value={balance}
-                  onChange={(e) => setBalance(e.target.value)}
+                  onChange={(e) => setBalance(sanitizeDecimalInput(e.target.value))}
                 />
               </div>
               <div className="field">
@@ -281,12 +287,12 @@ export function AssetModal({
                   </label>
                   <input
                     id="asset-qty"
-                    type="number"
-                    step="any"
+                    type="text"
                     inputMode="decimal"
+                    autoComplete="off"
                     placeholder="0"
                     value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
+                    onChange={(e) => setQuantity(sanitizeDecimalInput(e.target.value))}
                   />
                 </div>
                 {category === 'gold' ? (
@@ -329,12 +335,12 @@ export function AssetModal({
                   </label>
                   <input
                     id="asset-price"
-                    type="number"
-                    step="any"
+                    type="text"
                     inputMode="decimal"
+                    autoComplete="off"
                     placeholder="0"
                     value={unitPrice}
-                    onChange={(e) => setUnitPrice(e.target.value)}
+                    onChange={(e) => setUnitPrice(sanitizeDecimalInput(e.target.value))}
                   />
                 </div>
                 {category === 'gold' && (

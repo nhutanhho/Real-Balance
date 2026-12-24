@@ -106,6 +106,39 @@ export function getWeekKey(input = new Date()) {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+export function sanitizeDecimalInput(raw) {
+  let s = String(raw ?? '').replace(/[^\d.,]/g, '');
+  if (!s) return '';
+
+  const hasComma = s.includes(',');
+  const hasDot = s.includes('.');
+
+  if (hasComma && hasDot) {
+    // Whichever separator appears last is treated as the decimal point
+    if (s.lastIndexOf('.') > s.lastIndexOf(',')) {
+      s = s.replace(/,/g, '');
+    } else {
+      s = s.replace(/\./g, '').replace(/,/g, '.');
+    }
+  } else if (hasComma) {
+    const commaCount = (s.match(/,/g) || []).length;
+    s = commaCount === 1 ? s.replace(',', '.') : s.replace(/,/g, '');
+  }
+
+  const firstDot = s.indexOf('.');
+  if (firstDot !== -1) {
+    s = s.slice(0, firstDot + 1) + s.slice(firstDot + 1).replace(/\./g, '');
+  }
+  return s;
+}
+
+export function parseDecimalInput(raw) {
+  const cleaned = sanitizeDecimalInput(raw);
+  if (!cleaned || cleaned === '.') return 0;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : NaN;
+}
+
 export function makeId() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID();
