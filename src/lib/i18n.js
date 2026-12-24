@@ -209,6 +209,25 @@ export const TRANSLATIONS = {
     'settings.walletsTitle': 'Crypto Wallets',
     'settings.walletsDesc': 'Track OKX Wallet or any public EVM address (read-only).',
     'settings.manageWallets': 'Manage',
+
+    // OKX Exchange (Cloudflare Worker proxy)
+    'okx.tabWeb3': 'Web3 Wallet (0x)',
+    'okx.tabExchange': 'OKX Exchange',
+    'okx.securityNote': 'Uses your own free Cloudflare Worker with a Read-Only OKX API key. Your API secret never enters this app.',
+    'okx.workerUrlLabel': 'Cloudflare Worker URL',
+    'okx.tokenLabel': 'Access Token (optional)',
+    'okx.tokenPlaceholder': 'PROXY_TOKEN if enabled',
+    'okx.syncButton': 'Sync OKX Exchange',
+    'okx.syncing': 'Syncing OKX Exchange…',
+    'okx.connectedLabel': 'OKX Exchange Connected',
+    'okx.disconnectAria': 'Disconnect OKX Exchange',
+    'okx.setupGuide': 'View 5-min Cloudflare setup guide',
+    'okx.errorInvalidUrl': 'Enter a valid Worker URL starting with https://',
+    'okx.errorUnauthorized': 'Access token was rejected (401). Check your PROXY_TOKEN.',
+    'okx.errorGeneric': 'Could not sync OKX Exchange balances.',
+    'toast.okxSynced': 'Synced {count} coin(s) from OKX Exchange',
+    'toast.okxSyncedEmpty': 'OKX Exchange connected — no non-zero balances found',
+    'toast.okxRemoved': 'OKX Exchange disconnected',
   },
 
   vi: {
@@ -416,6 +435,25 @@ export const TRANSLATIONS = {
     'settings.walletsTitle': 'Ví Crypto',
     'settings.walletsDesc': 'Theo dõi ví OKX hoặc bất kỳ địa chỉ EVM công khai nào (chỉ đọc).',
     'settings.manageWallets': 'Quản lý',
+
+    // OKX Exchange (Cloudflare Worker proxy)
+    'okx.tabWeb3': 'Ví Web3 (0x)',
+    'okx.tabExchange': 'Sàn OKX',
+    'okx.securityNote': 'Kết nối qua Cloudflare Worker miễn phí của riêng bạn với API Key OKX chỉ đọc. Secret key không bao giờ lưu trên ứng dụng.',
+    'okx.workerUrlLabel': 'Đường dẫn Cloudflare Worker',
+    'okx.tokenLabel': 'Access Token (tùy chọn)',
+    'okx.tokenPlaceholder': 'PROXY_TOKEN nếu đã bật',
+    'okx.syncButton': 'Đồng bộ sàn OKX',
+    'okx.syncing': 'Đang đồng bộ sàn OKX…',
+    'okx.connectedLabel': 'Đã kết nối sàn OKX',
+    'okx.disconnectAria': 'Ngắt kết nối sàn OKX',
+    'okx.setupGuide': 'Xem hướng dẫn cài Cloudflare (5 phút)',
+    'okx.errorInvalidUrl': 'Vui lòng nhập URL Worker hợp lệ bắt đầu bằng https://',
+    'okx.errorUnauthorized': 'Sai Access Token (401). Kiểm tra lại PROXY_TOKEN.',
+    'okx.errorGeneric': 'Không thể đồng bộ số dư sàn OKX.',
+    'toast.okxSynced': 'Đã đồng bộ {count} coin từ sàn OKX',
+    'toast.okxSyncedEmpty': 'Đã kết nối sàn OKX — chưa có số dư',
+    'toast.okxRemoved': 'Đã ngắt kết nối sàn OKX',
   },
 };
 

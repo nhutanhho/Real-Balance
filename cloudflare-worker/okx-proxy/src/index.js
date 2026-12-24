@@ -1,0 +1,259 @@
+/**
+ * Read-only OKX Exchange V5 Balance Proxy for Real Balance
+ *
+ * Required secrets (set via `wrangler secret put` or Cloudflare Dashboard):
+ *   - OKX_API_KEY
+ *   - OKX_API_SECRET
+ *   - OKX_API_PASSPHRASE
+ *
+ * Optional secret:
+ *   - PROXY_TOKEN   (if set, clients must send `Authorization: Bearer <PROXY_TOKEN>`)
+ *
+ * Optional variable (wrangler.toml):
+ *   - ALLOWED_ORIGIN (default: "*")
+ */
+
+const OKX_BASE_URL = 'https://www.okx.com';
+
+function corsHeaders(env, request) {
+  const configured = env.ALLOWED_ORIGIN || '*';
+  const reqOrigin = request.headers.get('Origin') || '';
+  const allowOrigin =
+    configured === '*'
+      ? '*'
+      : configured
+            .split(',')
+            .map((o) => o.trim())
+            .includes(reqOrigin)
+        ? reqOrigin
+        : configured.split(',')[0].trim();
+
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Max-Age': '86400',
+  };
+}
+
+function jsonResponse(body, status, headers) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...headers,
+    },
+  });
+}
+
+async function signOkxRequest(secret, timestamp, method, requestPath) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const message = `${timestamp}${method.toUpperCase()}${requestPath}`;
+  const sigBuffer = await crypto.subtle.sign('HMAC', key, encoder.encode(message));
+  const bytes = new Uint8Array(sigBuffer);
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+async function okxGet(env, requestPath) {
+  const timestamp = new Date().toISOString();
+  const sign = await signOkxRequest(env.OKX_API_SECRET, timestamp, 'GET', requestPath);
+
+  const res = await fetch(`${OKX_BASE_URL}${requestPath}`, {
+    method: 'GET',
+    headers: {
+      'OK-ACCESS-KEY': env.OKX_API_KEY,
+      'OK-ACCESS-SIGN': sign,
+      'OK-ACCESS-TIMESTAMP': timestamp,
+      'OK-ACCESS-PASSPHRASE': env.OKX_API_PASSPHRASE,
+      'Content-Type': 'application/json',
+    },
+  });
+
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || !payload || payload.code !== '0') {
+    const msg = payload?.msg || `OKX HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return payload.data || [];
+}
+
+function isAuthorized(env, request) {
+  const expected = (env.PROXY_TOKEN || '').trim();
+  if (!expected) return true;
+  const auth = request.headers.get('Authorization') || '';
+  return auth === `Bearer ${expected}`;
+}
+
+export default {
+  async fetch(request, env) {
+    const cors = corsHeaders(env, request);
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: cors });
+    }
+
+    const url = new URL(request.url);
+    if (request.method !== 'GET') {
+      return jsonResponse({ error: 'Method not allowed' }, 405, cors);
+    }
+
+    if (url.pathname === '/health' || url.pathname === '/') {
+      return jsonResponse(
+        {
+          ok: true,
+          service: 'real-balance-okx-proxy',
+          configured: Boolean(
+            env.OKX_API_KEY && env.OKX_API_SECRET && env.OKX_API_PASSPHRASE
+          ),
+          authRequired: Boolean((env.PROXY_TOKEN || '').trim()),
+        },
+        200,
+        cors
+      );
+    }
+
+    if (url.pathname !== '/okx/balances') {
+      return jsonResponse({ error: 'Not found' }, 404, cors);
+    }
+
+    if (!isAuthorized(env, request)) {
+      return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+    }
+
+    if (!env.OKX_API_KEY || !env.OKX_API_SECRET || !env.OKX_API_PASSPHRASE) {
+      return jsonResponse(
+        {
+          error:
+            'Missing OKX secrets. Set OKX_API_KEY, OKX_API_SECRET, and OKX_API_PASSPHRASE in Cloudflare Worker secrets.',
+        },
+        500,
+        cors
+      );
+    }
+
+    try {
+      const [tradingResult, fundingResult] = await Promise.allSettled([
+        okxGet(env, '/api/v5/account/balance'),
+        okxGet(env, '/api/v5/asset/balances'),
+      ]);
+
+      if (tradingResult.status === 'rejected' && fundingResult.status === 'rejected') {
+        return jsonResponse(
+          {
+            error:
+              tradingResult.reason?.message ||
+              fundingResult.reason?.message ||
+              'Failed to reach OKX API',
+          },
+          502,
+          cors
+        );
+      }
+
+      const bySymbol = new Map();
+
+      const addAmount = (ccy, qty, usdEq, bucket) => {
+        const symbol = String(ccy || '').toUpperCase().trim();
+        const amount = Number(qty) || 0;
+        const eq = Number(usdEq) || 0;
+        if (!symbol || amount <= 0) return;
+
+        const existing = bySymbol.get(symbol) || {
+          symbol,
+          quantity: 0,
+          trading: 0,
+          funding: 0,
+          usdValue: 0,
+        };
+        existing.quantity += amount;
+        existing[bucket] += amount;
+        existing.usdValue += eq;
+        bySymbol.set(symbol, existing);
+      };
+
+      // Trading account details
+      if (tradingResult.status === 'fulfilled') {
+        const details = tradingResult.value?.[0]?.details || [];
+        for (const row of details) {
+          addAmount(row.ccy, row.eq || row.cashBal, row.eqUsd, 'trading');
+        }
+      }
+
+      // Funding account balances
+      if (fundingResult.status === 'fulfilled') {
+        for (const row of fundingResult.value || []) {
+          addAmount(row.ccy, row.bal, 0, 'funding');
+        }
+      }
+
+      // Compute approximate unitPrice from trading eqUsd when available
+      const balances = [];
+      for (const item of bySymbol.values()) {
+        const isStable = ['USDT', 'USDC', 'USD', 'FDUSD', 'DAI'].includes(item.symbol);
+        const minQty = isStable ? 0.01 : 0.00001;
+        if (item.quantity < minQty) continue;
+
+        let unitPrice = 0;
+        if (item.trading > 0 && item.usdValue > 0) {
+          unitPrice = item.usdValue / item.trading;
+        } else if (isStable) {
+          unitPrice = 1;
+        }
+
+        const totalUsd =
+          item.usdValue > 0 && item.funding === 0
+            ? item.usdValue
+            : unitPrice > 0
+              ? item.quantity * unitPrice
+              : item.usdValue;
+
+        balances.push({
+          symbol: item.symbol,
+          quantity: Number(item.quantity.toFixed(8)),
+          trading: Number(item.trading.toFixed(8)),
+          funding: Number(item.funding.toFixed(8)),
+          unitPrice: Number(unitPrice.toFixed(6)),
+          usdValue: Number(totalUsd.toFixed(2)),
+        });
+      }
+
+      balances.sort((a, b) => b.usdValue - a.usdValue || a.symbol.localeCompare(b.symbol));
+
+      return jsonResponse(
+        {
+          source: 'okx_exchange',
+          syncedAt: new Date().toISOString(),
+          balances,
+          warnings: [
+            ...(tradingResult.status === 'rejected'
+              ? [`Trading account: ${tradingResult.reason?.message || 'unavailable'}`]
+              : []),
+            ...(fundingResult.status === 'rejected'
+              ? [`Funding account: ${fundingResult.reason?.message || 'unavailable'}`]
+              : []),
+          ],
+        },
+        200,
+        cors
+      );
+    } catch (err) {
+      return jsonResponse(
+        { error: err?.message || 'Internal proxy error' },
+        500,
+        cors
+      );
+    }
+  },
+};

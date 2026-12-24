@@ -43,6 +43,7 @@ import {
   saveState,
 } from './lib/storage';
 import { fetchWalletHoldings, isValidEvmAddress } from './lib/wallet';
+import { fetchOkxExchangeHoldings } from './lib/okxExchange';
 import { CategoryBadge } from './components/CategoryIcon';
 import { DonutChart } from './components/DonutChart';
 import { NetWorthChart } from './components/NetWorthChart';
@@ -328,9 +329,14 @@ export default function App() {
         }
       }
 
-      // Re-sync any tracked on-chain wallets
+      // Re-sync any tracked on-chain wallets & OKX Exchange
       let nextAssets = assets.map((a) => {
-        if (a.category === 'crypto' && a.symbol && a.source !== 'wallet') {
+        if (
+          a.category === 'crypto' &&
+          a.symbol &&
+          a.source !== 'wallet' &&
+          a.source !== 'okx_exchange'
+        ) {
           const sym = a.symbol.toUpperCase();
           const quote = cryptoMap[sym];
           if (quote) {
@@ -363,12 +369,31 @@ export default function App() {
         }
       }
 
+      let nextOkxSyncedAt = settings.okxLastSyncedAt || null;
+      if (settings.okxProxyUrl) {
+        try {
+          const okxRes = await fetchOkxExchangeHoldings(
+            settings.okxProxyUrl,
+            settings.okxProxyToken
+          );
+          nextAssets = [
+            ...nextAssets.filter((a) => a.source !== 'okx_exchange'),
+            ...okxRes.holdings,
+          ];
+          nextOkxSyncedAt = okxRes.syncedAt;
+          updatedCount += okxRes.holdings.length;
+        } catch {
+          // Keep existing OKX Exchange balances if Worker unreachable
+        }
+      }
+
       setState((prev) => ({
         ...prev,
         assets: nextAssets,
         settings: {
           ...prev.settings,
           usdToVnd: nextRate,
+          okxLastSyncedAt: nextOkxSyncedAt,
           lastRatesUpdatedAt: new Date().toISOString(),
         },
       }));
@@ -428,6 +453,43 @@ export default function App() {
       assets: prev.assets.filter((a) => a.walletAddress !== clean),
     }));
     showToast(t('toast.walletRemoved'));
+  }
+
+  async function handleSyncOkxExchange(proxyUrl, proxyToken) {
+    const res = await fetchOkxExchangeHoldings(proxyUrl, proxyToken);
+    setState((prev) => ({
+      ...prev,
+      assets: [
+        ...prev.assets.filter((a) => a.source !== 'okx_exchange'),
+        ...res.holdings,
+      ],
+      settings: {
+        ...prev.settings,
+        okxProxyUrl: res.baseUrl,
+        okxProxyToken: proxyToken,
+        okxLastSyncedAt: res.syncedAt,
+      },
+    }));
+
+    if (res.holdings.length > 0) {
+      showToast(t('toast.okxSynced', { count: res.holdings.length }));
+    } else {
+      showToast(t('toast.okxSyncedEmpty'));
+    }
+  }
+
+  function handleDisconnectOkxExchange() {
+    setState((prev) => ({
+      ...prev,
+      assets: prev.assets.filter((a) => a.source !== 'okx_exchange'),
+      settings: {
+        ...prev.settings,
+        okxProxyUrl: '',
+        okxProxyToken: '',
+        okxLastSyncedAt: null,
+      },
+    }));
+    showToast(t('toast.okxRemoved'));
   }
 
   function handleExportJson() {
@@ -1366,9 +1428,14 @@ export default function App() {
       <WalletModal
         open={walletModalOpen}
         wallets={wallets}
+        okxProxyUrl={settings.okxProxyUrl}
+        okxProxyToken={settings.okxProxyToken}
+        okxLastSyncedAt={settings.okxLastSyncedAt}
         t={t}
         onSyncAddress={handleSyncWallet}
         onRemoveWallet={handleRemoveWallet}
+        onSyncOkxExchange={handleSyncOkxExchange}
+        onDisconnectOkxExchange={handleDisconnectOkxExchange}
         onClose={() => setWalletModalOpen(false)}
       />
 

@@ -1,0 +1,7 @@
+name = "real-balance-okx-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Restrict CORS to your deployed Real Balance origin (comma-separated allowed)
+ALLOWED_ORIGIN = "https://nhutanhho.github.io"

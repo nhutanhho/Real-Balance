@@ -173,6 +173,9 @@ export function buildDemoState() {
       pin: '',
       isDemo: true,
       lastRatesUpdatedAt: null,
+      okxProxyUrl: '',
+      okxProxyToken: '',
+      okxLastSyncedAt: null,
     },
   };
 }
@@ -191,6 +194,9 @@ export function buildEmptyState(currentSettings = {}) {
       pin: currentSettings.pin || '',
       isDemo: false,
       lastRatesUpdatedAt: currentSettings.lastRatesUpdatedAt || null,
+      okxProxyUrl: currentSettings.okxProxyUrl || '',
+      okxProxyToken: currentSettings.okxProxyToken || '',
+      okxLastSyncedAt: currentSettings.okxLastSyncedAt || null,
     },
   };
 }
@@ -216,6 +222,9 @@ export function loadState() {
         pin: '',
         isDemo: false,
         lastRatesUpdatedAt: null,
+        okxProxyUrl: '',
+        okxProxyToken: '',
+        okxLastSyncedAt: null,
         ...(parsed.settings || {}),
       },
     };
