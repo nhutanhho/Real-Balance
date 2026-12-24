@@ -115,6 +115,17 @@ export function detectWalletProvider() {
   return null;
 }
 
+export function isMobileDevice() {
+  if (typeof navigator === 'undefined') return false;
+  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
+}
+
+export function getOkxDappDeepLink(targetUrl) {
+  const url = targetUrl || (typeof window !== 'undefined' ? window.location.href : '');
+  const inner = `okx://wallet/dapp/url?dappUrl=${encodeURIComponent(url)}`;
+  return `https://www.okx.com/download?deeplink=${encodeURIComponent(inner)}`;
+}
+
 export async function connectEvmWallet() {
   const detected = detectWalletProvider();
   if (!detected) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'real-balance-v4';
+const CACHE_NAME = 'real-balance-v5';
 const APP_SHELL = [
   './',
   './index.html',

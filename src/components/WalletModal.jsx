@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { RefreshCw, ShieldCheck, Trash2, Wallet, X } from 'lucide-react';
+import { ExternalLink, RefreshCw, ShieldCheck, Trash2, Wallet, X } from 'lucide-react';
 import {
   connectEvmWallet,
   detectWalletProvider,
   EVM_CHAINS,
+  getOkxDappDeepLink,
+  isMobileDevice,
   isValidEvmAddress,
   shortenAddress,
 } from '../lib/wallet';
@@ -24,6 +26,8 @@ export function WalletModal({
   if (!open) return null;
 
   const detected = detectWalletProvider();
+  const isMobile = isMobileDevice();
+  const okxDeepLink = getOkxDappDeepLink();
 
   async function handleConnectDirect() {
     setError('');
@@ -130,20 +134,31 @@ export function WalletModal({
             <span>{t('wallet.readOnlyNote')}</span>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ width: '100%' }}
-            onClick={handleConnectDirect}
-            disabled={busy}
-          >
-            <Wallet size={16} />
-            <span>
-              {detected
-                ? t('wallet.connectDetected', { name: detected.name })
-                : t('wallet.connectOkx')}
-            </span>
-          </button>
+          {!detected && isMobile ? (
+            <a
+              href={okxDeepLink}
+              className="btn btn-primary"
+              style={{ width: '100%', textDecoration: 'none' }}
+            >
+              <ExternalLink size={16} />
+              <span>{t('wallet.openInOkxApp')}</span>
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ width: '100%' }}
+              onClick={handleConnectDirect}
+              disabled={busy}
+            >
+              <Wallet size={16} />
+              <span>
+                {detected
+                  ? t('wallet.connectDetected', { name: detected.name })
+                  : t('wallet.connectOkx')}
+              </span>
+            </button>
+          )}
 
           {!detected && (
             <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45 }}>
