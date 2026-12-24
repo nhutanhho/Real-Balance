@@ -11,7 +11,9 @@ export function DonutChart({
 }) {
   const size = 176;
   const stroke = 20;
-  const radius = (size - stroke) / 2;
+  const activeStroke = stroke + 4;
+  const padding = 2;
+  const radius = (size - activeStroke - padding * 2) / 2;
   const circumference = 2 * Math.PI * radius;
 
   const nonZero = segments.filter((s) => s.value > 0);
@@ -62,7 +64,7 @@ export function DonutChart({
                 r={radius}
                 fill="none"
                 stroke={arc.color}
-                strokeWidth={activeId === arc.id ? stroke + 4 : stroke}
+                strokeWidth={activeId === arc.id ? activeStroke : stroke}
                 strokeDasharray={`${arc.dashLen} ${circumference}`}
                 strokeDashoffset={arc.offset}
                 strokeLinecap="butt"
