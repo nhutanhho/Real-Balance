@@ -217,7 +217,12 @@ export default {
       if (tradingResult.status === 'fulfilled') {
         const details = tradingResult.value?.[0]?.details || [];
         for (const row of details) {
-          addAmount(row.ccy, row.eq || row.cashBal, row.eqUsd, 'trading');
+          const qty =
+            Number(row.eq) ||
+            Number(row.cashBal) ||
+            Number(row.availBal) ||
+            0;
+          addAmount(row.ccy, qty, row.eqUsd, 'trading');
         }
       }
 
