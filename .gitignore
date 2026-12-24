@@ -7,16 +7,45 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies & build output
 node_modules
 dist
 dist-ssr
 *.local
+.cache
+.vite
+coverage
+*.tsbuildinfo
+tmp
+temp
+*.tmp
 
-# Editor directories and files
+# Environment variables, API keys & secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.secret
+secrets.*
+api-keys.*
+
+# Cloudflare Wrangler
+.wrangler
+
+# Personal data & exported backups
+real-balance-*.json
+*.backup.json
+backup-*.json
+
+# Editor directories and OS files
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
