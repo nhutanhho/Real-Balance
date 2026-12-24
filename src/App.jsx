@@ -42,7 +42,7 @@ import {
   loadState,
   saveState,
 } from './lib/storage';
-import { fetchWalletHoldings } from './lib/wallet';
+import { fetchWalletHoldings, isValidEvmAddress } from './lib/wallet';
 import { CategoryBadge } from './components/CategoryIcon';
 import { DonutChart } from './components/DonutChart';
 import { NetWorthChart } from './components/NetWorthChart';
@@ -107,6 +107,23 @@ export default function App() {
       root.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
     }
   }, [settings.theme]);
+
+  // Auto-import wallet from ?trackWallet=0x...&label=... sync link (e.g. copied from OKX app browser)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const addr = params.get('trackWallet');
+    const lbl = params.get('label') || 'OKX Wallet';
+    if (!addr || !isValidEvmAddress(addr)) return;
+
+    const cleanUrl = window.location.pathname + window.location.hash;
+    window.history.replaceState({}, '', cleanUrl);
+
+    handleSyncWallet(addr.toLowerCase(), lbl, 'watch').catch(() => {
+      showToast(t('wallet.errorNetwork'));
+    });
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function showToast(msg) {
     setToast(msg);

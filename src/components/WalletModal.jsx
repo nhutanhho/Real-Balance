@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { ExternalLink, RefreshCw, ShieldCheck, Trash2, Wallet, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Link2,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
 import {
   connectEvmWallet,
   detectWalletProvider,
@@ -22,12 +32,37 @@ export function WalletModal({
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [copiedKey, setCopiedKey] = useState('');
 
   if (!open) return null;
 
   const detected = detectWalletProvider();
   const isMobile = isMobileDevice();
   const okxDeepLink = getOkxDappDeepLink();
+
+  function buildPwaSyncLink(wallet) {
+    const base = window.location.href.split('?')[0].split('#')[0];
+    const params = new URLSearchParams({
+      trackWallet: wallet.address,
+      label: wallet.label || 'OKX Wallet',
+    });
+    return `${base}?${params.toString()}`;
+  }
+
+  async function copyText(text, key) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(''), 2000);
+  }
 
   async function handleConnectDirect() {
     setError('');
@@ -86,6 +121,8 @@ export function WalletModal({
     }
   }
 
+  const preferPastePrimary = !detected && isMobile;
+
   return (
     <div
       className="modal-backdrop"
@@ -134,16 +171,7 @@ export function WalletModal({
             <span>{t('wallet.readOnlyNote')}</span>
           </div>
 
-          {!detected && isMobile ? (
-            <a
-              href={okxDeepLink}
-              className="btn btn-primary"
-              style={{ width: '100%', textDecoration: 'none' }}
-            >
-              <ExternalLink size={16} />
-              <span>{t('wallet.openInOkxApp')}</span>
-            </a>
-          ) : (
+          {!preferPastePrimary && (
             <button
               type="button"
               className="btn btn-primary"
@@ -160,17 +188,18 @@ export function WalletModal({
             </button>
           )}
 
-          {!detected && (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+          {preferPastePrimary && (
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
               {t('wallet.safariHint')}
             </div>
           )}
 
           <div
-            style={{
-              borderTop: '1px solid var(--border)',
-              paddingTop: 14,
-            }}
+            style={
+              preferPastePrimary
+                ? undefined
+                : { borderTop: '1px solid var(--border)', paddingTop: 14 }
+            }
           >
             <form className="form-grid" onSubmit={handleTrackAddress}>
               <div className="field">
@@ -201,7 +230,7 @@ export function WalletModal({
 
               <button
                 type="submit"
-                className="btn btn-secondary"
+                className={preferPastePrimary ? 'btn btn-primary' : 'btn btn-secondary'}
                 disabled={busy}
                 style={{ width: '100%' }}
               >
@@ -213,6 +242,17 @@ export function WalletModal({
               </button>
             </form>
           </div>
+
+          {preferPastePrimary && (
+            <a
+              href={okxDeepLink}
+              className="btn btn-secondary"
+              style={{ width: '100%', textDecoration: 'none' }}
+            >
+              <ExternalLink size={15} />
+              <span>{t('wallet.openInOkxApp')}</span>
+            </a>
+          )}
 
           <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.45 }}>
             {t('wallet.supportedChains', {
@@ -239,43 +279,96 @@ export function WalletModal({
               <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
                 {t('wallet.connectedTitle')} ({wallets.length})
               </div>
-              {wallets.map((w) => (
-                <div key={w.address} className="snapshot-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div className="snapshot-date">{w.label}</div>
+
+              {detected && isMobile && (
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                  {t('wallet.isolatedNote')}
+                </div>
+              )}
+
+              {wallets.map((w) => {
+                const addrKey = `addr_${w.address}`;
+                const linkKey = `link_${w.address}`;
+                return (
+                  <div
+                    key={w.address}
+                    className="snapshot-row"
+                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}
+                  >
                     <div
-                      className="snapshot-note"
-                      style={{ fontFamily: 'ui-monospace, SFMono-Regular, monospace' }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                      }}
                     >
-                      {shortenAddress(w.address)}
+                      <div style={{ minWidth: 0 }}>
+                        <div className="snapshot-date">{w.label}</div>
+                        <div
+                          className="snapshot-note"
+                          style={{ fontFamily: 'ui-monospace, SFMono-Regular, monospace' }}
+                        >
+                          {shortenAddress(w.address)}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ width: 32, height: 32 }}
+                          onClick={() => handleResync(w)}
+                          disabled={busy}
+                          aria-label={t('wallet.resyncAria')}
+                          title={t('wallet.resyncAria')}
+                        >
+                          <RefreshCw size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ width: 32, height: 32 }}
+                          onClick={() => onRemoveWallet(w.address)}
+                          disabled={busy}
+                          aria-label={t('wallet.removeAria')}
+                          title={t('wallet.removeAria')}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: '6px 10px', fontSize: 12, borderRadius: 8 }}
+                        onClick={() => copyText(w.address, addrKey)}
+                      >
+                        {copiedKey === addrKey ? <Check size={13} /> : <Copy size={13} />}
+                        <span>
+                          {copiedKey === addrKey
+                            ? t('wallet.copiedAddress')
+                            : t('wallet.copyAddress')}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: '6px 10px', fontSize: 12, borderRadius: 8 }}
+                        onClick={() => copyText(buildPwaSyncLink(w), linkKey)}
+                      >
+                        {copiedKey === linkKey ? <Check size={13} /> : <Link2 size={13} />}
+                        <span>
+                          {copiedKey === linkKey
+                            ? t('wallet.copiedLink')
+                            : t('wallet.copyPwaLink')}
+                        </span>
+                      </button>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      style={{ width: 32, height: 32 }}
-                      onClick={() => handleResync(w)}
-                      disabled={busy}
-                      aria-label={t('wallet.resyncAria')}
-                      title={t('wallet.resyncAria')}
-                    >
-                      <RefreshCw size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      style={{ width: 32, height: 32 }}
-                      onClick={() => onRemoveWallet(w.address)}
-                      disabled={busy}
-                      aria-label={t('wallet.removeAria')}
-                      title={t('wallet.removeAria')}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
