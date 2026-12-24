@@ -516,15 +516,20 @@ export default function App() {
           showToast(t('toast.invalidBackup'));
           return;
         }
-        setState({
+        setState((prev) => ({
           assets: parsed.assets,
           snapshots: Array.isArray(parsed.snapshots) ? parsed.snapshots : [],
+          wallets: Array.isArray(parsed.wallets)
+            ? parsed.wallets
+            : Array.isArray(prev.wallets)
+              ? prev.wallets
+              : [],
           settings: {
-            ...state.settings,
+            ...prev.settings,
             ...(parsed.settings || {}),
             isDemo: false,
           },
-        });
+        }));
         showToast(t('toast.imported'));
       } catch {
         showToast(t('toast.readError'));
