@@ -261,7 +261,6 @@ export function AssetModal({
                 placeholder={t(`modal.placeholder.${category}`)}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                autoFocus={!isEditing}
               />
             )}
           </div>
@@ -273,9 +272,13 @@ export function AssetModal({
                 <input
                   id="asset-symbol"
                   type="text"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  style={{ textTransform: 'uppercase' }}
                   placeholder={category === 'crypto' ? 'BTC, ETH, SOL' : 'FPT, VOO'}
                   value={symbol}
-                  onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                  onChange={(e) => setSymbol(e.target.value)}
                 />
               </div>
             )}
