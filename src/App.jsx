@@ -27,6 +27,7 @@ import {
   formatFullDate,
   formatMoney,
   formatNumber,
+  formatNumericDate,
   formatSignedPercent,
   getAssetNativeValue,
   getAssetValueInCurrency,
@@ -1169,14 +1170,6 @@ export default function App() {
                         item.category === 'debt'
                       ) {
                         if (item.institution) detailParts.push(item.institution);
-                        if (item.category === 'bank' && item.maturityDate) {
-                          detailParts.push(
-                            `${t('assets.maturityPrefix')} ${formatFullDate(
-                              item.maturityDate,
-                              language
-                            )}`
-                          );
-                        }
                         if (item.note) detailParts.push(item.note);
                       } else if (item.category === 'gold') {
                         detailParts.push(
@@ -1204,6 +1197,11 @@ export default function App() {
                               <div className="asset-detail">
                                 {detailParts.join(' • ') || t(`cat.${item.category}.label`)}
                               </div>
+                              {item.category === 'bank' && item.maturityDate && (
+                                <div className="asset-detail">
+                                  {t('assets.maturityPrefix')}: {formatNumericDate(item.maturityDate)}
+                                </div>
+                              )}
                             </div>
                           </div>
 

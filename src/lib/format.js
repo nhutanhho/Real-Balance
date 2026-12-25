@@ -103,6 +103,17 @@ export function formatFullDate(iso, lang = 'en') {
   });
 }
 
+export function formatNumericDate(iso) {
+  const parts = String(iso || '').split('-');
+  if (parts.length === 3) {
+    const [y, m, d] = parts;
+    if (y && m && d) return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
+  }
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return String(iso || '');
+  return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()}`;
+}
+
 export function getWeekKey(input = new Date()) {
   const src = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(src.getTime())) return '';
