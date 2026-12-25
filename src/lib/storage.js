@@ -337,3 +337,35 @@ export async function fetchLiveFmarketPrices(symbols) {
   }
   return priceMap;
 }
+
+export async function fetchLiveVnStockPrices(symbols) {
+  const codes = [
+    ...new Set(
+      symbols.map((s) => (s || '').toUpperCase().trim()).filter(Boolean)
+    ),
+  ];
+  if (codes.length === 0) return {};
+
+  const size = Math.max(codes.length * 5, 20);
+  const url = `https://api-finfo.vndirect.com.vn/v4/stock_prices?sort=date:desc&q=code:${encodeURIComponent(
+    codes.join(',')
+  )}&size=${size}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('VN stock price request failed');
+  const json = await res.json();
+  const rows = Array.isArray(json?.data) ? json.data : [];
+
+  const priceMap = {};
+  for (const row of rows) {
+    const code = String(row?.code || '').toUpperCase().trim();
+    if (!code || priceMap[code]) continue;
+    const rawPrice = Number(row?.close) || Number(row?.basicPrice) || 0;
+    if (!Number.isFinite(rawPrice) || rawPrice <= 0) continue;
+    // VNDirect returns stock/ETF prices in thousand VND
+    priceMap[code] = {
+      price: Math.round(rawPrice * 1000),
+      date: row.date || null,
+    };
+  }
+  return priceMap;
+}

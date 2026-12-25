@@ -42,6 +42,7 @@ import {
   fetchLiveCryptoPrices,
   fetchLiveExchangeRate,
   fetchLiveFmarketPrices,
+  fetchLiveVnStockPrices,
   loadState,
   saveState,
 } from './lib/storage';
@@ -435,8 +436,24 @@ export default function App() {
         }
       }
 
+      const isTcbsStock = (a) =>
+        a.category === 'stocks' &&
+        Boolean(a.symbol) &&
+        (a.institution || '').toLowerCase().includes('tcbs');
+
+      const tcbsStockSymbols = assets.filter(isTcbsStock).map((a) => a.symbol);
+
+      let vnStockMap = {};
+      if (tcbsStockSymbols.length > 0) {
+        try {
+          vnStockMap = await fetchLiveVnStockPrices(tcbsStockSymbols);
+        } catch {
+          // Graceful fallback when offline or unreachable
+        }
+      }
+
       const fundSymbols = assets
-        .filter((a) => a.category === 'stocks' && a.symbol)
+        .filter((a) => a.category === 'stocks' && a.symbol && !isTcbsStock(a))
         .map((a) => a.symbol);
 
       let fmarketMap = {};
@@ -469,6 +486,23 @@ export default function App() {
               };
             }
           }
+        }
+        if (isTcbsStock(a)) {
+          const sym = a.symbol.toUpperCase().trim();
+          const quote = vnStockMap[sym];
+          if (quote && typeof quote.price === 'number' && quote.price > 0) {
+            const newPrice =
+              a.currency === 'USD' && nextRate > 0
+                ? Number((quote.price / nextRate).toFixed(4))
+                : quote.price;
+            updatedCount += 1;
+            return {
+              ...a,
+              unitPrice: newPrice,
+              updatedAt: new Date().toISOString(),
+            };
+          }
+          return a;
         }
         if (a.category === 'stocks' && a.symbol) {
           const sym = a.symbol.toUpperCase().trim();
