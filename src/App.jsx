@@ -25,6 +25,7 @@ import { CATEGORIES } from './lib/constants';
 import {
   convertCurrency,
   formatFullDate,
+  formatGoldUnit,
   formatMoney,
   formatNumber,
   formatNumericDate,
@@ -1250,7 +1251,7 @@ export default function App() {
                         if (item.note) detailParts.push(item.note);
                       } else if (item.category === 'gold') {
                         detailParts.push(
-                          `${formatNumber(item.quantity)} ${item.unit || 'chi'}`
+                          `${formatNumber(item.quantity)} ${formatGoldUnit(item.unit)}`
                         );
                         if (item.institution) detailParts.push(item.institution);
                       } else {

@@ -4,6 +4,7 @@ import { CATEGORIES, CATEGORY_MAP, GOLD_UNITS } from '../lib/constants';
 import {
   buildHistoryTimeline,
   convertCurrency,
+  formatGoldUnit,
   formatMoney,
   formatNumber,
   formatNumericDate,
@@ -224,7 +225,7 @@ export function AssetModal({
 
   function getUnitDisplayLabel(targetAsset) {
     if (!targetAsset) return '';
-    if (targetAsset.category === 'gold') return targetAsset.unit || 'chi';
+    if (targetAsset.category === 'gold') return formatGoldUnit(targetAsset.unit);
     return targetAsset.symbol || t('assets.units');
   }
 
@@ -491,7 +492,7 @@ export function AssetModal({
 
   const priceUnitLabel =
     category === 'gold'
-      ? unit
+      ? formatGoldUnit(unit)
       : category === 'crypto'
         ? t('modal.priceCoin')
         : t('modal.priceShare');

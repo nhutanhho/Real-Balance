@@ -78,6 +78,17 @@ export function formatNumber(value, maxDecimals = 4) {
   }).format(Number(value) || 0);
 }
 
+const GOLD_UNIT_LABELS = {
+  chi: 'chỉ',
+  luong: 'lượng',
+  gram: 'gram',
+  oz: 'oz',
+};
+
+export function formatGoldUnit(unit = 'chi') {
+  return GOLD_UNIT_LABELS[unit] || unit || 'chỉ';
+}
+
 export function formatSignedPercent(pct) {
   const num = Number(pct) || 0;
   const sign = num > 0 ? '+' : '';
