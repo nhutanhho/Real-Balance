@@ -73,6 +73,7 @@ export const TRANSLATIONS = {
     'assets.emptyFilter': 'No holdings match your current filter.',
     'assets.addHolding': 'Add Holding',
     'assets.units': 'units',
+    'assets.maturityPrefix': 'Due',
 
     // History
     'history.title': 'Net Worth History',
@@ -327,6 +328,7 @@ export const TRANSLATIONS = {
     'assets.emptyFilter': 'Không có tài sản nào khớp bộ lọc hiện tại.',
     'assets.addHolding': 'Thêm tài sản',
     'assets.units': 'đơn vị',
+    'assets.maturityPrefix': 'Đáo hạn',
 
     // History
     'history.title': 'Lịch sử tài sản',

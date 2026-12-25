@@ -1178,6 +1178,9 @@ button {
 .field select,
 .field textarea {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 11px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -1185,6 +1188,13 @@ button {
   font-size: 15px;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.field input[type='date'] {
+  display: block;
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 44px;
 }
 
 .field select {
