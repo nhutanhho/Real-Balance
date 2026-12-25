@@ -52,7 +52,7 @@ export function AssetModal({
     } else {
       const catMeta = CATEGORY_MAP[defaultCategory] || CATEGORY_MAP.bank;
       setCategory(catMeta.id);
-      setName('');
+      setName(catMeta.id === 'bank' ? t('modal.bankType.checking') : '');
       setSymbol('');
       setInstitution('');
       setCurrency(catMeta.defaultCurrency);
@@ -89,6 +89,18 @@ export function AssetModal({
     if (!isEditing) {
       const meta = CATEGORY_MAP[catId];
       if (meta) setCurrency(meta.defaultCurrency);
+      if (catId === 'bank') {
+        const checkingLabel = t('modal.bankType.checking');
+        const savingsLabel = t('modal.bankType.savings');
+        if (name !== checkingLabel && name !== savingsLabel) {
+          setName(checkingLabel);
+        }
+      } else if (
+        name === t('modal.bankType.checking') ||
+        name === t('modal.bankType.savings')
+      ) {
+        setName('');
+      }
     }
   }
 
@@ -215,14 +227,34 @@ export function AssetModal({
 
           <div className="field">
             <label htmlFor="asset-name">{t('modal.name')}</label>
-            <input
-              id="asset-name"
-              type="text"
-              placeholder={t(`modal.placeholder.${category}`)}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoFocus={!isEditing}
-            />
+            {category === 'bank' ? (
+              <select
+                id="asset-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              >
+                <option value={t('modal.bankType.checking')}>
+                  {t('modal.bankType.checking')}
+                </option>
+                <option value={t('modal.bankType.savings')}>
+                  {t('modal.bankType.savings')}
+                </option>
+                {name &&
+                  name !== t('modal.bankType.checking') &&
+                  name !== t('modal.bankType.savings') && (
+                    <option value={name}>{name}</option>
+                  )}
+              </select>
+            ) : (
+              <input
+                id="asset-name"
+                type="text"
+                placeholder={t(`modal.placeholder.${category}`)}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoFocus={!isEditing}
+              />
+            )}
           </div>
 
           <div className="field-row">
