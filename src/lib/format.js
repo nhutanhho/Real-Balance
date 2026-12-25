@@ -164,3 +164,43 @@ export function makeId() {
   }
   return `id_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
+
+export function todayDateKey(input = new Date()) {
+  const d = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(d.getTime())) {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function roundAmount(value, decimals = 8) {
+  const num = Number(value) || 0;
+  if (!Number.isFinite(num)) return 0;
+  return Number(num.toFixed(decimals));
+}
+
+export function buildHistoryTimeline(history = []) {
+  if (!Array.isArray(history) || history.length === 0) return [];
+  const indexed = history.map((entry, idx) => ({ entry, idx }));
+  indexed.sort((a, b) => {
+    const da = String(a.entry.date || '');
+    const db = String(b.entry.date || '');
+    if (da !== db) return da.localeCompare(db);
+    const ca = String(a.entry.createdAt || '');
+    const cb = String(b.entry.createdAt || '');
+    if (ca !== cb) return ca.localeCompare(cb);
+    return a.idx - b.idx;
+  });
+
+  let running = 0;
+  const chrono = indexed.map(({ entry }) => {
+    running = roundAmount(running + (Number(entry.delta) || 0));
+    return {
+      ...entry,
+      totalAfter: running,
+    };
+  });
+
+  return chrono.reverse();
+}

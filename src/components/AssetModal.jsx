@@ -1,15 +1,86 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { CATEGORIES, CATEGORY_MAP, GOLD_UNITS } from '../lib/constants';
 import {
+  buildHistoryTimeline,
   convertCurrency,
   formatMoney,
+  formatNumber,
+  formatNumericDate,
   getAssetNativeValue,
   makeId,
   parseDecimalInput,
+  roundAmount,
   sanitizeDecimalInput,
+  todayDateKey,
 } from '../lib/format';
 import { CategoryIcon } from './CategoryIcon';
+
+function HistorySparkline({ chronoEntries }) {
+  if (!chronoEntries || chronoEntries.length < 2) return null;
+
+  const width = 440;
+  const height = 84;
+  const padX = 8;
+  const padY = 10;
+  const innerW = width - padX * 2;
+  const innerH = height - padY * 2;
+
+  const values = chronoEntries.map((e) => Number(e.totalAfter) || 0);
+  const minVal = Math.min(...values);
+  const maxVal = Math.max(...values);
+  const span = maxVal - minVal || Math.max(Math.abs(maxVal) * 0.1, 1);
+  const lo = minVal - span * 0.1;
+  const hi = maxVal + span * 0.1;
+
+  const coords = chronoEntries.map((e, i) => ({
+    x: padX + (i / (chronoEntries.length - 1)) * innerW,
+    y: padY + (1 - ((Number(e.totalAfter) || 0) - lo) / (hi - lo)) * innerH,
+  }));
+
+  const linePath = coords
+    .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(2)} ${c.y.toFixed(2)}`)
+    .join(' ');
+  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(2)} ${(padY + innerH).toFixed(2)} L ${coords[0].x.toFixed(2)} ${(padY + innerH).toFixed(2)} Z`;
+
+  return (
+    <div className="history-sparkline-wrap">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        style={{ width: '100%', height: 76, display: 'block' }}
+        role="img"
+        aria-label="Asset growth history"
+      >
+        <defs>
+          <linearGradient id="rbAssetHistGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        <path d={areaPath} fill="url(#rbAssetHistGrad)" />
+        <path
+          d={linePath}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {coords.map((c, idx) => (
+          <circle
+            key={idx}
+            cx={c.x}
+            cy={c.y}
+            r={idx === coords.length - 1 ? 4 : 2.6}
+            fill={idx === coords.length - 1 ? 'var(--accent)' : 'var(--bg-elevated)'}
+            stroke="var(--accent)"
+            strokeWidth="1.8"
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
 
 export function AssetModal({
   open,
@@ -19,10 +90,12 @@ export function AssetModal({
   usdToVnd,
   t,
   onSave,
+  onQuickUpdate,
   onDelete,
   onClose,
 }) {
   const isEditing = Boolean(asset);
+  const [modalTab, setModalTab] = useState('details');
   const [category, setCategory] = useState(defaultCategory);
   const [name, setName] = useState('');
   const [symbol, setSymbol] = useState('');
@@ -36,9 +109,40 @@ export function AssetModal({
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
 
+  // Quick history entry form state
+  const [entryType, setEntryType] = useState('add');
+  const [entryAmount, setEntryAmount] = useState('');
+  const [entryDate, setEntryDate] = useState(() => todayDateKey());
+  const [entryUnitPrice, setEntryUnitPrice] = useState('');
+  const [entryNote, setEntryNote] = useState('');
+  const [historyError, setHistoryError] = useState('');
+
+  const openKeyRef = useRef('');
+
   useEffect(() => {
-    if (!open) return;
-    setError('');
+    if (!open) {
+      openKeyRef.current = '';
+      return;
+    }
+    const nextKey = asset ? `edit:${asset.id}` : `add:${defaultCategory}`;
+    const isNewOpen = openKeyRef.current !== nextKey;
+    openKeyRef.current = nextKey;
+
+    if (isNewOpen) {
+      setModalTab('details');
+      setError('');
+      setHistoryError('');
+      setEntryType('add');
+      setEntryAmount('');
+      setEntryDate(todayDateKey());
+      setEntryNote('');
+      setEntryUnitPrice(
+        asset?.unitPrice != null && Number(asset.unitPrice) > 0
+          ? String(asset.unitPrice)
+          : ''
+      );
+    }
+
     if (asset) {
       setCategory(asset.category || 'bank');
       setName(asset.name || '');
@@ -67,6 +171,32 @@ export function AssetModal({
     }
   }, [open, asset, defaultCategory]);
 
+  const timeline = useMemo(
+    () => buildHistoryTimeline(asset?.history),
+    [asset?.history]
+  );
+  const chronoEntries = useMemo(() => [...timeline].reverse(), [timeline]);
+
+  const assetIsBalanceMode =
+    asset?.category === 'bank' ||
+    asset?.category === 'cash' ||
+    asset?.category === 'debt';
+
+  const avgBuyPrice = useMemo(() => {
+    if (!asset || assetIsBalanceMode) return null;
+    let totalCost = 0;
+    let totalQty = 0;
+    for (const entry of asset.history || []) {
+      const d = Number(entry.delta) || 0;
+      const p = Number(entry.unitPrice) || 0;
+      if (d > 0 && p > 0) {
+        totalCost += d * p;
+        totalQty += d;
+      }
+    }
+    return totalQty > 0 ? totalCost / totalQty : null;
+  }, [asset, assetIsBalanceMode]);
+
   if (!open) return null;
 
   const isBalanceMode =
@@ -91,6 +221,26 @@ export function AssetModal({
     displayCurrency,
     usdToVnd
   );
+
+  function getUnitDisplayLabel(targetAsset) {
+    if (!targetAsset) return '';
+    if (targetAsset.category === 'gold') return targetAsset.unit || 'chi';
+    return targetAsset.symbol || t('assets.units');
+  }
+
+  function formatHistoryValue(val, targetAsset) {
+    const num = Number(val) || 0;
+    const isBal =
+      targetAsset?.category === 'bank' ||
+      targetAsset?.category === 'cash' ||
+      targetAsset?.category === 'debt';
+    if (isBal) {
+      return formatMoney(num, targetAsset?.currency || 'VND');
+    }
+    const unitLabel = getUnitDisplayLabel(targetAsset);
+    const maxDec = targetAsset?.category === 'gold' ? 4 : 6;
+    return `${formatNumber(num, maxDec)} ${unitLabel}`;
+  }
 
   function handlePickCategory(catId) {
     setCategory(catId);
@@ -139,7 +289,71 @@ export function AssetModal({
       return;
     }
 
+    const nowIso = new Date().toISOString();
+    const today = todayDateKey();
+    let nextHistory = Array.isArray(asset?.history) ? [...asset.history] : [];
+
+    if (!asset) {
+      const initialVal = isBalanceMode ? numBalance : numQty;
+      if (initialVal > 0) {
+        nextHistory.push({
+          id: makeId(),
+          date: today,
+          delta: roundAmount(initialVal),
+          ...(!isBalanceMode && numPrice > 0 ? { unitPrice: numPrice } : {}),
+          note: note.trim() || t('assetHistory.initialNote'),
+          createdAt: nowIso,
+        });
+      }
+    } else {
+      const wasBal =
+        asset.category === 'bank' ||
+        asset.category === 'cash' ||
+        asset.category === 'debt';
+      if (wasBal === isBalanceMode) {
+        const oldVal = wasBal
+          ? Number(asset.balance) || 0
+          : Number(asset.quantity) || 0;
+        const newVal = isBalanceMode ? numBalance : numQty;
+        const diff = roundAmount(newVal - oldVal);
+        if (diff !== 0) {
+          if (nextHistory.length === 0 && oldVal > 0) {
+            nextHistory.push({
+              id: makeId(),
+              date: todayDateKey(asset.updatedAt),
+              delta: roundAmount(oldVal),
+              ...(!wasBal && Number(asset.unitPrice) > 0
+                ? { unitPrice: Number(asset.unitPrice) }
+                : {}),
+              note: t('assetHistory.initialNote'),
+              createdAt: asset.updatedAt || nowIso,
+            });
+          }
+          nextHistory.push({
+            id: makeId(),
+            date: today,
+            delta: diff,
+            ...(!isBalanceMode && numPrice > 0 ? { unitPrice: numPrice } : {}),
+            note: t('assetHistory.autoAdjustedNote'),
+            createdAt: nowIso,
+          });
+        }
+      }
+    }
+
+    const base = asset ? { ...asset } : {};
+    delete base.maturityDate;
+    if (isBalanceMode) {
+      delete base.quantity;
+      delete base.unitPrice;
+      delete base.unit;
+    } else {
+      delete base.balance;
+      if (category !== 'gold') delete base.unit;
+    }
+
     const saved = {
+      ...base,
       id: asset?.id || makeId(),
       category,
       name: trimmedName,
@@ -155,10 +369,102 @@ export function AssetModal({
           }),
       ...(isSavings && maturityDate ? { maturityDate } : {}),
       note: note.trim(),
-      updatedAt: new Date().toISOString(),
+      history: nextHistory,
+      updatedAt: nowIso,
     };
 
     onSave(saved);
+  }
+
+  function handleAddHistoryEntry(e) {
+    e.preventDefault();
+    if (!asset || !onQuickUpdate) return;
+    setHistoryError('');
+
+    const rawAmount = parseDecimalInput(entryAmount);
+    if (Number.isNaN(rawAmount) || rawAmount <= 0) {
+      setHistoryError(t('assetHistory.errorAmount'));
+      return;
+    }
+
+    const currentTotal = assetIsBalanceMode
+      ? Number(asset.balance) || 0
+      : Number(asset.quantity) || 0;
+    const signedDelta = roundAmount(
+      entryType === 'remove' ? -rawAmount : rawAmount
+    );
+    const nextTotal = roundAmount(currentTotal + signedDelta);
+    if (nextTotal < 0) {
+      setHistoryError(t('assetHistory.errorNegative'));
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const parsedPrice = entryUnitPrice.trim()
+      ? parseDecimalInput(entryUnitPrice)
+      : 0;
+    const hasValidPrice =
+      !assetIsBalanceMode && !Number.isNaN(parsedPrice) && parsedPrice > 0;
+
+    const nextHistory = Array.isArray(asset.history) ? [...asset.history] : [];
+    if (nextHistory.length === 0 && currentTotal > 0) {
+      nextHistory.push({
+        id: makeId(),
+        date: todayDateKey(asset.updatedAt),
+        delta: roundAmount(currentTotal),
+        ...(!assetIsBalanceMode && Number(asset.unitPrice) > 0
+          ? { unitPrice: Number(asset.unitPrice) }
+          : {}),
+        note: t('assetHistory.initialNote'),
+        createdAt: asset.updatedAt || nowIso,
+      });
+    }
+
+    nextHistory.push({
+      id: makeId(),
+      date: entryDate || todayDateKey(),
+      delta: signedDelta,
+      ...(hasValidPrice ? { unitPrice: parsedPrice } : {}),
+      ...(entryNote.trim() ? { note: entryNote.trim() } : {}),
+      createdAt: nowIso,
+    });
+
+    const updated = {
+      ...asset,
+      ...(assetIsBalanceMode
+        ? { balance: nextTotal }
+        : { quantity: nextTotal }),
+      history: nextHistory,
+      updatedAt: nowIso,
+    };
+
+    onQuickUpdate(updated, 'added');
+    setEntryAmount('');
+    setEntryNote('');
+    setEntryDate(todayDateKey());
+  }
+
+  function handleDeleteHistoryEntry(entry) {
+    if (!asset || !onQuickUpdate) return;
+    const currentTotal = assetIsBalanceMode
+      ? Number(asset.balance) || 0
+      : Number(asset.quantity) || 0;
+    const nextTotal = Math.max(
+      0,
+      roundAmount(currentTotal - (Number(entry.delta) || 0))
+    );
+    const nextHistory = (asset.history || []).filter((h) => h.id !== entry.id);
+
+    const updated = {
+      ...asset,
+      ...(assetIsBalanceMode
+        ? { balance: nextTotal }
+        : { quantity: nextTotal }),
+      history: nextHistory,
+      updatedAt: new Date().toISOString(),
+    };
+
+    onQuickUpdate(updated, 'deleted');
   }
 
   const instLabelKey =
@@ -216,6 +522,31 @@ export function AssetModal({
           </button>
         </div>
 
+        {isEditing && (
+          <div className="segmented modal-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={modalTab === 'details'}
+              className={modalTab === 'details' ? 'active' : ''}
+              onClick={() => setModalTab('details')}
+            >
+              {t('modal.tabDetails')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={modalTab === 'history'}
+              className={modalTab === 'history' ? 'active' : ''}
+              onClick={() => setModalTab('history')}
+            >
+              {t('modal.tabHistory')}
+              {timeline.length > 0 ? ` (${timeline.length})` : ''}
+            </button>
+          </div>
+        )}
+
+        {(!isEditing || modalTab === 'details') && (
         <form className="form-grid" onSubmit={handleSubmit}>
           <div className="field">
             <label>{t('modal.category')}</label>
@@ -494,6 +825,199 @@ export function AssetModal({
             </div>
           </div>
         </form>
+        )}
+
+        {isEditing && modalTab === 'history' && (
+          <div className="form-grid">
+            <div className="history-summary-card">
+              <div>
+                <div className="history-summary-label">
+                  {t('assetHistory.summaryTotal')}
+                </div>
+                <div className="history-summary-value tabular">
+                  {formatHistoryValue(
+                    assetIsBalanceMode ? asset.balance : asset.quantity,
+                    asset
+                  )}
+                </div>
+              </div>
+              {avgBuyPrice !== null && (
+                <div style={{ textAlign: 'right' }}>
+                  <div className="history-summary-label">
+                    {t('assetHistory.avgPrice')}
+                  </div>
+                  <div
+                    className="tabular"
+                    style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
+                  >
+                    {formatMoney(avgBuyPrice, asset.currency || 'VND')}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <HistorySparkline chronoEntries={chronoEntries} />
+
+            <form className="history-quick-form" onSubmit={handleAddHistoryEntry}>
+              <div className="history-quick-header">
+                <span className="history-quick-title">
+                  {t('assetHistory.addTitle')}
+                </span>
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={entryType === 'add' ? 'active' : ''}
+                    onClick={() => {
+                      setEntryType('add');
+                      setHistoryError('');
+                    }}
+                  >
+                    {t('assetHistory.typeAdd')}
+                  </button>
+                  <button
+                    type="button"
+                    className={entryType === 'remove' ? 'active' : ''}
+                    onClick={() => {
+                      setEntryType('remove');
+                      setHistoryError('');
+                    }}
+                  >
+                    {t('assetHistory.typeRemove')}
+                  </button>
+                </div>
+              </div>
+
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="hist-amount">
+                    {assetIsBalanceMode
+                      ? t('assetHistory.amountLabelMoney')
+                      : `${t('assetHistory.amountLabelQty')} (${getUnitDisplayLabel(asset)})`}
+                  </label>
+                  <input
+                    id="hist-amount"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder={assetIsBalanceMode ? '0' : '1'}
+                    value={entryAmount}
+                    onChange={(e) =>
+                      setEntryAmount(sanitizeDecimalInput(e.target.value))
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="hist-date">{t('assetHistory.dateLabel')}</label>
+                  <input
+                    id="hist-date"
+                    type="date"
+                    value={entryDate}
+                    onChange={(e) => setEntryDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {!assetIsBalanceMode && (
+                <div className="field">
+                  <label htmlFor="hist-price">
+                    {t('assetHistory.unitPriceLabel')} ({asset.currency || 'VND'})
+                  </label>
+                  <input
+                    id="hist-price"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0"
+                    value={entryUnitPrice}
+                    onChange={(e) =>
+                      setEntryUnitPrice(sanitizeDecimalInput(e.target.value))
+                    }
+                  />
+                </div>
+              )}
+
+              <div className="field">
+                <input
+                  id="hist-note"
+                  type="text"
+                  placeholder={t('assetHistory.notePlaceholder')}
+                  value={entryNote}
+                  onChange={(e) => setEntryNote(e.target.value)}
+                  aria-label={t('modal.note')}
+                />
+              </div>
+
+              {historyError && (
+                <div
+                  style={{ color: 'var(--negative)', fontSize: 12, fontWeight: 500 }}
+                >
+                  {historyError}
+                </div>
+              )}
+
+              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+                {t('assetHistory.submitAdd')}
+              </button>
+            </form>
+
+            {timeline.length === 0 ? (
+              <div className="empty-state" style={{ padding: '14px 10px' }}>
+                <p style={{ margin: 0 }}>{t('assetHistory.empty')}</p>
+              </div>
+            ) : (
+              <div className="history-timeline">
+                {timeline.map((entry) => {
+                  const isPos = (Number(entry.delta) || 0) >= 0;
+                  const metaParts = [];
+                  if (!assetIsBalanceMode && Number(entry.unitPrice) > 0) {
+                    metaParts.push(
+                      formatMoney(entry.unitPrice, asset.currency || 'VND')
+                    );
+                  }
+                  if (entry.note) {
+                    metaParts.push(entry.note);
+                  }
+                  return (
+                    <div key={entry.id} className="history-entry">
+                      <div className="history-entry-left">
+                        <div className="history-entry-top">
+                          <span
+                            className={`history-delta tabular ${isPos ? 'pos' : 'neg'}`}
+                          >
+                            {isPos ? '+' : '−'}
+                            {formatHistoryValue(Math.abs(Number(entry.delta) || 0), asset)}
+                          </span>
+                          <span className="history-entry-date tabular">
+                            {formatNumericDate(entry.date)}
+                          </span>
+                        </div>
+                        <div className="history-entry-total tabular">
+                          {t('assetHistory.totalAfter', {
+                            value: formatHistoryValue(entry.totalAfter, asset),
+                          })}
+                        </div>
+                        {metaParts.length > 0 && (
+                          <div className="history-entry-meta">
+                            {metaParts.join(' · ')}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        style={{ width: 32, height: 32, flexShrink: 0 }}
+                        onClick={() => handleDeleteHistoryEntry(entry)}
+                        aria-label={t('assetHistory.deleteAria')}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

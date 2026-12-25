@@ -369,6 +369,19 @@ export default function App() {
     showToast(editingAsset ? t('toast.updated') : t('toast.added'));
   }
 
+  function handleQuickUpdateAsset(updated, action) {
+    setState((prev) => ({
+      ...prev,
+      assets: prev.assets.map((a) => (a.id === updated.id ? updated : a)),
+    }));
+    setEditingAsset(updated);
+    if (action === 'added') {
+      showToast(t('toast.historyAdded'));
+    } else if (action === 'deleted') {
+      showToast(t('toast.historyDeleted'));
+    }
+  }
+
   function handleDeleteAsset(id) {
     setState((prev) => ({
       ...prev,
@@ -1246,6 +1259,11 @@ export default function App() {
                         );
                         if (item.institution) detailParts.push(item.institution);
                       }
+                      if (Array.isArray(item.history) && item.history.length > 1) {
+                        detailParts.push(
+                          t('assets.historyCount', { count: item.history.length })
+                        );
+                      }
 
                       let maturityDaysLeft = null;
                       if (item.category === 'bank' && item.maturityDate) {
@@ -1792,6 +1810,7 @@ export default function App() {
         usdToVnd={usdToVnd}
         t={t}
         onSave={handleSaveAsset}
+        onQuickUpdate={handleQuickUpdateAsset}
         onDelete={handleDeleteAsset}
         onClose={() => setModalOpen(false)}
       />
