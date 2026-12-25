@@ -1183,11 +1183,58 @@ export default function App() {
                         if (item.institution) detailParts.push(item.institution);
                       }
 
+                      let maturityDaysLeft = null;
+                      if (item.category === 'bank' && item.maturityDate) {
+                        const parts = String(item.maturityDate).split('-').map(Number);
+                        if (parts.length === 3 && !parts.some((n) => Number.isNaN(n))) {
+                          const now = new Date();
+                          const todayStart = new Date(
+                            now.getFullYear(),
+                            now.getMonth(),
+                            now.getDate()
+                          ).getTime();
+                          const dueTime = new Date(
+                            parts[0],
+                            parts[1] - 1,
+                            parts[2]
+                          ).getTime();
+                          maturityDaysLeft = Math.round(
+                            (dueTime - todayStart) / 86400000
+                          );
+                        }
+                      }
+                      const isMaturingSoon =
+                        maturityDaysLeft !== null &&
+                        maturityDaysLeft >= 0 &&
+                        maturityDaysLeft <= 14;
+                      const isMaturityOverdue =
+                        maturityDaysLeft !== null && maturityDaysLeft < 0;
+                      const maturityStatusText =
+                        maturityDaysLeft === 0
+                          ? t('maturity.dueToday')
+                          : maturityDaysLeft === 1
+                            ? t('maturity.inOneDay')
+                            : maturityDaysLeft > 1 && maturityDaysLeft <= 14
+                              ? t('maturity.inDays', { days: maturityDaysLeft })
+                              : maturityDaysLeft === -1
+                                ? t('maturity.overdueOne')
+                                : isMaturityOverdue
+                                  ? t('maturity.overdue', {
+                                      days: Math.abs(maturityDaysLeft),
+                                    })
+                                  : '';
+
                       return (
                         <button
                           key={item.id}
                           type="button"
-                          className="asset-card"
+                          className={`asset-card${
+                            isMaturityOverdue
+                              ? ' asset-card-overdue'
+                              : isMaturingSoon
+                                ? ' asset-card-maturing'
+                                : ''
+                          }`}
                           onClick={() => openEditModal(item)}
                         >
                           <div className="asset-card-left">
@@ -1198,8 +1245,18 @@ export default function App() {
                                 {detailParts.join(' • ') || t(`cat.${item.category}.label`)}
                               </div>
                               {item.category === 'bank' && item.maturityDate && (
-                                <div className="asset-detail">
-                                  {t('assets.maturityPrefix')}: {formatNumericDate(item.maturityDate)}
+                                <div
+                                  className={`asset-detail${
+                                    isMaturityOverdue
+                                      ? ' asset-maturity-overdue'
+                                      : isMaturingSoon
+                                        ? ' asset-maturity-soon'
+                                        : ''
+                                  }`}
+                                >
+                                  {t('assets.maturityPrefix')}:{' '}
+                                  {formatNumericDate(item.maturityDate)}
+                                  {maturityStatusText ? ` · ${maturityStatusText}` : ''}
                                 </div>
                               )}
                             </div>

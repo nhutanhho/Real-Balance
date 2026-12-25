@@ -395,6 +395,30 @@ button {
   color: var(--negative);
 }
 
+.asset-card-maturing {
+  border-color: rgba(217, 119, 6, 0.55) !important;
+  background: rgba(217, 119, 6, 0.06) !important;
+}
+
+.asset-card-overdue {
+  border-color: rgba(220, 38, 38, 0.45) !important;
+  background: rgba(220, 38, 38, 0.05) !important;
+}
+
+.asset-maturity-soon {
+  color: #b45309;
+  font-weight: 600;
+}
+
+[data-theme='dark'] .asset-maturity-soon {
+  color: #fbbf24;
+}
+
+.asset-maturity-overdue {
+  color: var(--negative);
+  font-weight: 600;
+}
+
 .link-btn {
   font-size: 12px;
   font-weight: 600;
