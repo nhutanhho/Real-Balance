@@ -1,5 +1,10 @@
 # Real Balance — Repository Rules
 
+## Pull Before Starting Work
+Before starting any task or making changes in this repository:
+1. Check the working tree (`git status`) and pull the latest changes from the remote (`git pull --ff-only` on the current branch) so the session has the newest code version across accounts.
+2. If local uncommitted changes or a diverged branch block a fast-forward pull, pause and report the status to the user before proceeding (do not overwrite or discard local work).
+
 ## Auto-Commit and Push
 After completing any code change in this repository:
 1. Run `npm run lint` and `npm run build` (when JS/JSX/CSS/config files were modified) and fix any errors before committing.
