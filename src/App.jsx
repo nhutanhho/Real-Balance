@@ -259,6 +259,29 @@ export default function App() {
     return { diff, pct, date: latestSnapshot.date };
   }, [latestSnapshot, totalDisplay, currency, usdToVnd]);
 
+  const maturingSavings = useMemo(() => {
+    const today = new Date();
+    const todayStart = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate()
+    ).getTime();
+
+    return assets
+      .filter((a) => a.category === 'bank' && a.maturityDate)
+      .map((asset) => {
+        const parts = String(asset.maturityDate).split('-').map(Number);
+        if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+          return null;
+        }
+        const dueTime = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+        const daysLeft = Math.round((dueTime - todayStart) / 86400000);
+        return { asset, daysLeft };
+      })
+      .filter((item) => item && item.daysLeft <= 14)
+      .sort((a, b) => a.daysLeft - b.daysLeft);
+  }, [assets]);
+
   const chartPoints = useMemo(() => {
     const now = Date.now();
     const daysMap = { '1M': 30, '6M': 185, '1Y': 365, ALL: Infinity };
@@ -754,6 +777,60 @@ export default function App() {
                   </button>
                 </div>
               </div>
+            )}
+
+            {maturingSavings.length > 0 && (
+              <section className="maturity-alert-card" aria-label={t('maturity.title')}>
+                <div className="maturity-alert-header">
+                  <Clock size={14} />
+                  <span>{t('maturity.title')}</span>
+                </div>
+                {maturingSavings.map(({ asset, daysLeft }) => {
+                  const statusText =
+                    daysLeft === 0
+                      ? t('maturity.dueToday')
+                      : daysLeft === 1
+                        ? t('maturity.inOneDay')
+                        : daysLeft > 1
+                          ? t('maturity.inDays', { days: daysLeft })
+                          : daysLeft === -1
+                            ? t('maturity.overdueOne')
+                            : t('maturity.overdue', { days: Math.abs(daysLeft) });
+                  return (
+                    <button
+                      key={asset.id}
+                      type="button"
+                      className="maturity-alert-item"
+                      onClick={() => openEditModal(asset)}
+                    >
+                      <div>
+                        <div className="maturity-alert-item-title">
+                          {asset.institution
+                            ? `${asset.institution} · ${asset.name}`
+                            : asset.name}
+                        </div>
+                        <div
+                          className={`maturity-alert-item-sub ${
+                            daysLeft < 0 ? 'maturity-alert-overdue' : ''
+                          }`}
+                        >
+                          {statusText} · {formatFullDate(asset.maturityDate, language)}
+                        </div>
+                      </div>
+                      <div className="maturity-alert-item-right tabular">
+                        <span>
+                          {formatMoney(
+                            getAssetValueInCurrency(asset, currency, usdToVnd),
+                            currency,
+                            { masked: privacyMode }
+                          )}
+                        </span>
+                        <ChevronRight size={15} color="var(--text-muted)" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </section>
             )}
 
             {/* Net Worth Hero */}

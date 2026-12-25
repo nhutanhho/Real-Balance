@@ -32,6 +32,7 @@ export function AssetModal({
   const [quantity, setQuantity] = useState('');
   const [unitPrice, setUnitPrice] = useState('');
   const [unit, setUnit] = useState('chi');
+  const [maturityDate, setMaturityDate] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
 
@@ -48,6 +49,7 @@ export function AssetModal({
       setQuantity(asset.quantity != null ? String(asset.quantity) : '');
       setUnitPrice(asset.unitPrice != null ? String(asset.unitPrice) : '');
       setUnit(asset.unit || 'chi');
+      setMaturityDate(asset.maturityDate || '');
       setNote(asset.note || '');
     } else {
       const catMeta = CATEGORY_MAP[defaultCategory] || CATEGORY_MAP.bank;
@@ -60,6 +62,7 @@ export function AssetModal({
       setQuantity('');
       setUnitPrice('');
       setUnit('chi');
+      setMaturityDate('');
       setNote('');
     }
   }, [open, asset, defaultCategory]);
@@ -69,6 +72,11 @@ export function AssetModal({
   const isBalanceMode =
     category === 'bank' || category === 'cash' || category === 'debt';
   const isDebt = category === 'debt';
+  const isSavings =
+    category === 'bank' &&
+    (name === t('modal.bankType.savings') ||
+      name === 'Tiết kiệm' ||
+      name === 'Savings');
   const draft = {
     category,
     currency,
@@ -145,6 +153,7 @@ export function AssetModal({
             unitPrice: numPrice,
             ...(category === 'gold' ? { unit } : {}),
           }),
+      ...(isSavings && maturityDate ? { maturityDate } : {}),
       note: note.trim(),
       updatedAt: new Date().toISOString(),
     };
@@ -291,33 +300,49 @@ export function AssetModal({
           </div>
 
           {isBalanceMode ? (
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="asset-balance">
-                  {isDebt ? t('modal.amountOwed') : t('modal.currentBalance')}
-                </label>
-                <input
-                  id="asset-balance"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="0"
-                  value={balance}
-                  onChange={(e) => setBalance(sanitizeDecimalInput(e.target.value))}
-                />
+            <>
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="asset-balance">
+                    {isDebt ? t('modal.amountOwed') : t('modal.currentBalance')}
+                  </label>
+                  <input
+                    id="asset-balance"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0"
+                    value={balance}
+                    onChange={(e) => setBalance(sanitizeDecimalInput(e.target.value))}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="asset-currency">{t('modal.currency')}</label>
+                  <select
+                    id="asset-currency"
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                  >
+                    <option value="VND">VND (₫)</option>
+                    <option value="USD">USD ($)</option>
+                  </select>
+                </div>
               </div>
-              <div className="field">
-                <label htmlFor="asset-currency">{t('modal.currency')}</label>
-                <select
-                  id="asset-currency"
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                >
-                  <option value="VND">VND (₫)</option>
-                  <option value="USD">USD ($)</option>
-                </select>
-              </div>
-            </div>
+
+              {isSavings && (
+                <div className="field">
+                  <label htmlFor="asset-maturity-date">
+                    {t('modal.maturityDate')}
+                  </label>
+                  <input
+                    id="asset-maturity-date"
+                    type="date"
+                    value={maturityDate}
+                    onChange={(e) => setMaturityDate(e.target.value)}
+                  />
+                </div>
+              )}
+            </>
           ) : (
             <>
               <div className="field-row">
