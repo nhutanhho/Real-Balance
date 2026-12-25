@@ -41,6 +41,7 @@ import {
   computeTotalVnd,
   fetchLiveCryptoPrices,
   fetchLiveExchangeRate,
+  fetchLiveFmarketPrices,
   loadState,
   saveState,
 } from './lib/storage';
@@ -434,6 +435,19 @@ export default function App() {
         }
       }
 
+      const fundSymbols = assets
+        .filter((a) => a.category === 'stocks' && a.symbol)
+        .map((a) => a.symbol);
+
+      let fmarketMap = {};
+      if (fundSymbols.length > 0) {
+        try {
+          fmarketMap = await fetchLiveFmarketPrices(fundSymbols);
+        } catch {
+          // Graceful fallback when offline or unreachable
+        }
+      }
+
       // Re-sync any tracked on-chain wallets & OKX Exchange
       let nextAssets = assets.map((a) => {
         if (
@@ -454,6 +468,22 @@ export default function App() {
                 updatedAt: new Date().toISOString(),
               };
             }
+          }
+        }
+        if (a.category === 'stocks' && a.symbol) {
+          const sym = a.symbol.toUpperCase().trim();
+          const quote = fmarketMap[sym];
+          if (quote && typeof quote.nav === 'number' && quote.nav > 0) {
+            const newPrice =
+              a.currency === 'USD' && nextRate > 0
+                ? Number((quote.nav / nextRate).toFixed(4))
+                : quote.nav;
+            updatedCount += 1;
+            return {
+              ...a,
+              unitPrice: newPrice,
+              updatedAt: new Date().toISOString(),
+            };
           }
         }
         return a;

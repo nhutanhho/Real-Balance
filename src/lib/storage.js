@@ -293,3 +293,47 @@ export async function fetchLiveCryptoPrices(symbols) {
   }
   return priceMap;
 }
+
+export async function fetchLiveFmarketPrices(symbols) {
+  const targets = new Set(
+    symbols.map((s) => (s || '').toUpperCase().trim()).filter(Boolean)
+  );
+  if (targets.size === 0) return {};
+
+  const res = await fetch('https://api.fmarket.vn/res/products/filter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      types: ['NEW_FUND', 'TRADING_FUND'],
+      issuerIds: [],
+      sortOrder: 'DESC',
+      sortField: 'navTo6Months',
+      page: 1,
+      pageSize: 200,
+      isIpo: false,
+      fundAssetTypes: [],
+      bondRemainPeriods: [],
+      searchField: '',
+      isBuyByReward: false,
+      thirdAppIds: [],
+    }),
+  });
+  if (!res.ok) throw new Error('Fmarket price request failed');
+  const json = await res.json();
+  const rows = json?.data?.rows || [];
+
+  const priceMap = {};
+  for (const row of rows) {
+    const nav = Number(row?.nav);
+    if (!Number.isFinite(nav) || nav <= 0) continue;
+    const code = String(row.code || '').toUpperCase().trim();
+    const shortName = String(row.shortName || '').toUpperCase().trim();
+    if (code && targets.has(code)) {
+      priceMap[code] = { nav, name: row.name || code };
+    }
+    if (shortName && targets.has(shortName) && !priceMap[shortName]) {
+      priceMap[shortName] = { nav, name: row.name || shortName };
+    }
+  }
+  return priceMap;
+}
