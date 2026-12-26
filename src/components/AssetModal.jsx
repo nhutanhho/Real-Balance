@@ -20,6 +20,7 @@ import {
   todayDateKey,
 } from '../lib/format';
 import { CategoryIcon } from './CategoryIcon';
+import { ConfirmDialog } from './ConfirmDialog';
 
 function HistorySparkline({ chronoEntries }) {
   if (!chronoEntries || chronoEntries.length < 2) return null;
@@ -119,9 +120,11 @@ export function AssetModal({
   const [entryAmount, setEntryAmount] = useState('');
   const [entryDate, setEntryDate] = useState(() => todayDateKey());
   const [entryUnitPrice, setEntryUnitPrice] = useState('');
+  const [priceInputMode, setPriceInputMode] = useState('unit');
   const [entryNote, setEntryNote] = useState('');
   const [historyError, setHistoryError] = useState('');
   const [editingEntryId, setEditingEntryId] = useState(null);
+  const [pendingDeleteEntry, setPendingDeleteEntry] = useState(null);
 
   const openKeyRef = useRef('');
   const historyFormRef = useRef(null);
@@ -140,7 +143,9 @@ export function AssetModal({
       setError('');
       setHistoryError('');
       setEditingEntryId(null);
+      setPendingDeleteEntry(null);
       setEntryType('add');
+      setPriceInputMode('unit');
       setEntryAmount('');
       setEntryDate(todayDateKey());
       setEntryNote('');
@@ -348,7 +353,6 @@ export function AssetModal({
             id: makeId(),
             date: today,
             delta: diff,
-            ...(!isBalanceMode && numPrice > 0 ? { unitPrice: numPrice } : {}),
             note: t('assetHistory.autoAdjustedNote'),
             createdAt: nowIso,
           });
@@ -395,6 +399,7 @@ export function AssetModal({
     setEditingEntryId(null);
     setHistoryError('');
     setEntryType('add');
+    setPriceInputMode('unit');
     setEntryAmount('');
     setEntryDate(todayDateKey());
     setEntryNote('');
@@ -405,11 +410,28 @@ export function AssetModal({
     );
   }
 
+  function handleSwitchPriceInputMode(nextMode) {
+    if (nextMode === priceInputMode) return;
+    const qty = parseDecimalInput(entryAmount);
+    const val = parseDecimalInput(entryUnitPrice);
+    if (!Number.isNaN(qty) && qty > 0 && !Number.isNaN(val) && val > 0) {
+      const converted =
+        nextMode === 'total'
+          ? (asset?.currency || 'VND') === 'VND'
+            ? Math.round(val * qty)
+            : roundAmount(val * qty, 2)
+          : roundAmount(val / qty, 6);
+      setEntryUnitPrice(String(converted));
+    }
+    setPriceInputMode(nextMode);
+  }
+
   function handleStartEditHistoryEntry(entry) {
     const delta = Number(entry.delta) || 0;
     setEditingEntryId(entry.id);
     setHistoryError('');
     setEntryType(delta < 0 ? 'remove' : 'add');
+    setPriceInputMode('unit');
     setEntryAmount(String(Math.abs(delta)));
     setEntryDate(entry.date || todayDateKey());
     setEntryUnitPrice(
@@ -440,11 +462,16 @@ export function AssetModal({
     );
 
     const nowIso = new Date().toISOString();
-    const parsedPrice = entryUnitPrice.trim()
+    const rawPriceInput = entryUnitPrice.trim()
       ? parseDecimalInput(entryUnitPrice)
       : 0;
-    const hasValidPrice =
-      !assetIsBalanceMode && !Number.isNaN(parsedPrice) && parsedPrice > 0;
+    const computedUnitPrice =
+      !Number.isNaN(rawPriceInput) && rawPriceInput > 0
+        ? priceInputMode === 'total'
+          ? roundAmount(rawPriceInput / rawAmount, 6)
+          : rawPriceInput
+        : 0;
+    const hasValidPrice = !assetIsBalanceMode && computedUnitPrice > 0;
 
     if (editingEntryId) {
       const currentHistory = Array.isArray(asset.history) ? asset.history : [];
@@ -467,7 +494,7 @@ export function AssetModal({
         delta: signedDelta,
       };
       if (hasValidPrice) {
-        updatedEntry.unitPrice = parsedPrice;
+        updatedEntry.unitPrice = computedUnitPrice;
       } else {
         delete updatedEntry.unitPrice;
       }
@@ -519,7 +546,7 @@ export function AssetModal({
       id: makeId(),
       date: entryDate || todayDateKey(),
       delta: signedDelta,
-      ...(hasValidPrice ? { unitPrice: parsedPrice } : {}),
+      ...(hasValidPrice ? { unitPrice: computedUnitPrice } : {}),
       ...(entryNote.trim() ? { note: entryNote.trim() } : {}),
       createdAt: nowIso,
     });
@@ -535,12 +562,19 @@ export function AssetModal({
 
     onQuickUpdate(updated, 'added');
     setEntryAmount('');
+    if (priceInputMode === 'total') {
+      setEntryUnitPrice('');
+    }
     setEntryNote('');
     setEntryDate(todayDateKey());
   }
 
-  function handleDeleteHistoryEntry(entry) {
-    if (!asset || !onQuickUpdate) return;
+  function handleConfirmDeleteHistoryEntry() {
+    const entry = pendingDeleteEntry;
+    if (!entry || !asset || !onQuickUpdate) {
+      setPendingDeleteEntry(null);
+      return;
+    }
     if (editingEntryId === entry.id) {
       resetHistoryForm();
     }
@@ -562,6 +596,7 @@ export function AssetModal({
       updatedAt: new Date().toISOString(),
     };
 
+    setPendingDeleteEntry(null);
     onQuickUpdate(updated, 'deleted');
   }
 
@@ -594,9 +629,29 @@ export function AssetModal({
         ? t('modal.priceCoin')
         : t('modal.priceShare');
 
+  const histQty = parseDecimalInput(entryAmount);
+  const histPriceVal = parseDecimalInput(entryUnitPrice);
+  const histPricePreview =
+    asset &&
+    !assetIsBalanceMode &&
+    !Number.isNaN(histQty) &&
+    histQty > 0 &&
+    !Number.isNaN(histPriceVal) &&
+    histPriceVal > 0
+      ? priceInputMode === 'total'
+        ? t('assetHistory.previewUnitPrice', {
+            value: formatMoney(histPriceVal / histQty, asset.currency || 'VND'),
+            unit: getUnitDisplayLabel(asset),
+          })
+        : t('assetHistory.previewTotal', {
+            value: formatMoney(histPriceVal * histQty, asset.currency || 'VND'),
+          })
+      : '';
+
   return (
-    <div
-      className="modal-backdrop"
+    <>
+      <div
+        className="modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="asset-modal-title"
@@ -825,6 +880,14 @@ export function AssetModal({
                   </div>
                 )}
               </div>
+              {isEditing &&
+                asset &&
+                !assetIsBalanceMode &&
+                roundAmount((parseDecimalInput(quantity) || 0) - (Number(asset.quantity) || 0)) !== 0 && (
+                  <div className="field-warn-hint">
+                    {t('assetHistory.qtyAutoAdjustHint')}
+                  </div>
+                )}
 
               <div className="field-row">
                 <div
@@ -1122,12 +1185,34 @@ export function AssetModal({
 
               {!assetIsBalanceMode && (
                 <div className="field">
-                  <label htmlFor="hist-price">
-                    {entryType === 'remove'
-                      ? t('assetHistory.unitPriceSellLabel')
-                      : t('assetHistory.unitPriceLabel')}{' '}
-                    ({asset.currency || 'VND'})
-                  </label>
+                  <div className="field-label-row">
+                    <label htmlFor="hist-price" style={{ margin: 0 }}>
+                      {priceInputMode === 'total'
+                        ? entryType === 'remove'
+                          ? t('assetHistory.totalAmountSellLabel')
+                          : t('assetHistory.totalAmountLabel')
+                        : entryType === 'remove'
+                          ? t('assetHistory.unitPriceSellLabel')
+                          : t('assetHistory.unitPriceLabel')}{' '}
+                      ({asset.currency || 'VND'})
+                    </label>
+                    <div className="inline-segmented" role="group">
+                      <button
+                        type="button"
+                        className={priceInputMode === 'unit' ? 'active' : ''}
+                        onClick={() => handleSwitchPriceInputMode('unit')}
+                      >
+                        {t('assetHistory.priceModeUnit')}
+                      </button>
+                      <button
+                        type="button"
+                        className={priceInputMode === 'total' ? 'active' : ''}
+                        onClick={() => handleSwitchPriceInputMode('total')}
+                      >
+                        {t('assetHistory.priceModeTotal')}
+                      </button>
+                    </div>
+                  </div>
                   <input
                     id="hist-price"
                     type="text"
@@ -1139,6 +1224,11 @@ export function AssetModal({
                       setEntryUnitPrice(sanitizeDecimalInput(e.target.value))
                     }
                   />
+                  {histPricePreview && (
+                    <div className="field-preview-hint tabular">
+                      {histPricePreview}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1254,7 +1344,7 @@ export function AssetModal({
                           type="button"
                           className="icon-btn"
                           style={{ width: 32, height: 32 }}
-                          onClick={() => handleDeleteHistoryEntry(entry)}
+                          onClick={() => setPendingDeleteEntry(entry)}
                           aria-label={t('assetHistory.deleteAria')}
                         >
                           <Trash2 size={14} />
@@ -1268,6 +1358,28 @@ export function AssetModal({
           </div>
         )}
       </div>
-    </div>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteEntry)}
+        title={t('confirm.deleteHistoryTitle')}
+        message={
+          pendingDeleteEntry
+            ? t('confirm.deleteHistoryMessage', {
+                delta: `${(Number(pendingDeleteEntry.delta) || 0) >= 0 ? '+' : '−'}${formatHistoryValue(
+                  Math.abs(Number(pendingDeleteEntry.delta) || 0),
+                  asset
+                )}`,
+                date: formatNumericDate(pendingDeleteEntry.date),
+              })
+            : ''
+        }
+        confirmLabel={t('confirm.deleteHistoryConfirm')}
+        cancelLabel={t('confirm.cancel')}
+        danger
+        onConfirm={handleConfirmDeleteHistoryEntry}
+        onCancel={() => setPendingDeleteEntry(null)}
+      />
+    </>
   );
 }

@@ -58,6 +58,7 @@ import { NetWorthChart } from './components/NetWorthChart';
 import { AssetModal } from './components/AssetModal';
 import { WalletModal } from './components/WalletModal';
 import { PinLock } from './components/PinLock';
+import { ConfirmDialog } from './components/ConfirmDialog';
 
 const TABS = [
   { id: 'overview', labelKey: 'tab.overview', icon: Home },
@@ -81,6 +82,7 @@ export default function App() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState('');
+  const [confirmState, setConfirmState] = useState(null);
   const [unlocked, setUnlocked] = useState(() => {
     const initial = loadState();
     return !initial.settings.pin;
@@ -442,12 +444,23 @@ export default function App() {
   }
 
   function handleDeleteAsset(id) {
-    setState((prev) => ({
-      ...prev,
-      assets: prev.assets.filter((a) => a.id !== id),
-    }));
-    setModalOpen(false);
-    showToast(t('toast.deleted'));
+    const target = assets.find((a) => a.id === id);
+    if (!target) return;
+    setConfirmState({
+      title: t('confirm.deleteAssetTitle'),
+      message: t('confirm.deleteAssetMessage', { name: target.name }),
+      confirmLabel: t('confirm.deleteAssetConfirm'),
+      danger: true,
+      onConfirm: () => {
+        setState((prev) => ({
+          ...prev,
+          assets: prev.assets.filter((a) => a.id !== id),
+        }));
+        setModalOpen(false);
+        setConfirmState(null);
+        showToast(t('toast.deleted'));
+      },
+    });
   }
 
   function handleSaveSnapshot() {
@@ -757,21 +770,37 @@ export default function App() {
           showToast(t('toast.invalidBackup'));
           return;
         }
-        setState((prev) => ({
-          assets: parsed.assets,
-          snapshots: Array.isArray(parsed.snapshots) ? parsed.snapshots : [],
-          wallets: Array.isArray(parsed.wallets)
-            ? parsed.wallets
-            : Array.isArray(prev.wallets)
-              ? prev.wallets
-              : [],
-          settings: {
-            ...prev.settings,
-            ...(parsed.settings || {}),
-            isDemo: false,
+        const nextAssets = parsed.assets;
+        const nextSnapshots = Array.isArray(parsed.snapshots)
+          ? parsed.snapshots
+          : [];
+        setConfirmState({
+          title: t('confirm.importTitle'),
+          message: t('confirm.importMessage', {
+            assets: nextAssets.length,
+            snapshots: nextSnapshots.length,
+          }),
+          confirmLabel: t('confirm.importConfirm'),
+          danger: true,
+          onConfirm: () => {
+            setState((prev) => ({
+              assets: nextAssets,
+              snapshots: nextSnapshots,
+              wallets: Array.isArray(parsed.wallets)
+                ? parsed.wallets
+                : Array.isArray(prev.wallets)
+                  ? prev.wallets
+                  : [],
+              settings: {
+                ...prev.settings,
+                ...(parsed.settings || {}),
+                isDemo: false,
+              },
+            }));
+            setConfirmState(null);
+            showToast(t('toast.imported'));
           },
-        }));
-        showToast(t('toast.imported'));
+        });
       } catch {
         showToast(t('toast.readError'));
       }
@@ -2056,6 +2085,17 @@ export default function App() {
         onSyncOkxExchange={handleSyncOkxExchange}
         onDisconnectOkxExchange={handleDisconnectOkxExchange}
         onClose={() => setWalletModalOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        confirmLabel={confirmState?.confirmLabel || t('confirm.deleteAssetConfirm')}
+        cancelLabel={t('confirm.cancel')}
+        danger={Boolean(confirmState?.danger)}
+        onConfirm={() => confirmState?.onConfirm?.()}
+        onCancel={() => setConfirmState(null)}
       />
 
       {toast && (
