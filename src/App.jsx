@@ -29,8 +29,10 @@ import {
   formatMoney,
   formatNumber,
   formatNumericDate,
+  formatSignedMoney,
   formatSignedPercent,
   getAssetNativeValue,
+  getAssetPnL,
   getAssetValueInCurrency,
   getWeekKey,
   makeId,
@@ -342,6 +344,44 @@ export default function App() {
         ),
     })).filter((group) => group.items.length > 0);
   }, [filteredAssets, currency, usdToVnd, t]);
+
+  const filteredPnL = useMemo(() => {
+    let totalCost = 0;
+    let totalCurrent = 0;
+    let trackedCount = 0;
+    let investmentCount = 0;
+    for (const item of filteredAssets) {
+      if (
+        item.category === 'bank' ||
+        item.category === 'cash' ||
+        item.category === 'debt'
+      ) {
+        continue;
+      }
+      investmentCount += 1;
+      const pnl = getAssetPnL(item);
+      if (!pnl) continue;
+      const nativeCur = item.currency || 'VND';
+      totalCost += convertCurrency(pnl.costBasis, nativeCur, currency, usdToVnd);
+      totalCurrent += convertCurrency(
+        pnl.currentValue,
+        nativeCur,
+        currency,
+        usdToVnd
+      );
+      trackedCount += 1;
+    }
+    if (trackedCount === 0 || totalCost <= 0) return null;
+    const profit = totalCurrent - totalCost;
+    return {
+      totalCost,
+      totalCurrent,
+      profit,
+      percent: (profit / totalCost) * 100,
+      trackedCount,
+      investmentCount,
+    };
+  }, [filteredAssets, currency, usdToVnd]);
 
   function openAddModal(cat = 'bank') {
     setEditingAsset(null);
@@ -1190,6 +1230,54 @@ export default function App() {
               </div>
             )}
 
+            {filteredPnL && (
+              <div className="pnl-summary-card">
+                <div className="pnl-summary-top">
+                  <span className="pnl-summary-title">
+                    {t('assets.pnlSummaryTitle')}
+                    {filteredPnL.trackedCount < filteredPnL.investmentCount
+                      ? ` · ${filteredPnL.trackedCount}/${filteredPnL.investmentCount}`
+                      : ''}
+                  </span>
+                  <span
+                    className={`pnl-summary-badge tabular ${
+                      filteredPnL.profit > 0.005
+                        ? 'pos'
+                        : filteredPnL.profit < -0.005
+                          ? 'neg'
+                          : 'flat'
+                    }`}
+                  >
+                    {privacyMode
+                      ? '••••'
+                      : `${formatSignedMoney(filteredPnL.profit, currency, {
+                          compact: true,
+                        })} (${formatSignedPercent(filteredPnL.percent)})`}
+                  </span>
+                </div>
+                <div className="pnl-summary-row">
+                  <div>
+                    <div className="pnl-summary-label">{t('assets.pnlCost')}</div>
+                    <div className="pnl-summary-value tabular">
+                      {formatMoney(filteredPnL.totalCost, currency, {
+                        masked: privacyMode,
+                      })}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div className="pnl-summary-label">
+                      {t('assets.pnlCurrent')}
+                    </div>
+                    <div className="pnl-summary-value tabular">
+                      {formatMoney(filteredPnL.totalCurrent, currency, {
+                        masked: privacyMode,
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {groupedAssets.length === 0 ? (
               <div className="card empty-state">
                 <Wallet size={28} color="var(--text-muted)" />
@@ -1216,23 +1304,68 @@ export default function App() {
                     sum + getAssetValueInCurrency(item, currency, usdToVnd),
                   0
                 );
+                let groupCost = 0;
+                let groupCurrentTracked = 0;
+                let groupTrackedCount = 0;
+                for (const item of group.items) {
+                  const p = getAssetPnL(item);
+                  if (!p) continue;
+                  const nativeCur = item.currency || 'VND';
+                  groupCost += convertCurrency(
+                    p.costBasis,
+                    nativeCur,
+                    currency,
+                    usdToVnd
+                  );
+                  groupCurrentTracked += convertCurrency(
+                    p.currentValue,
+                    nativeCur,
+                    currency,
+                    usdToVnd
+                  );
+                  groupTrackedCount += 1;
+                }
+                const groupPnL =
+                  groupTrackedCount > 0 && groupCost > 0
+                    ? {
+                        profit: groupCurrentTracked - groupCost,
+                        percent:
+                          ((groupCurrentTracked - groupCost) / groupCost) * 100,
+                      }
+                    : null;
+                const groupPnLClass =
+                  groupPnL && groupPnL.profit > 0.005
+                    ? 'pnl-pos'
+                    : groupPnL && groupPnL.profit < -0.005
+                      ? 'pnl-neg'
+                      : 'pnl-flat';
                 return (
                   <section key={group.id} className="asset-group">
                     <div className="asset-group-header">
                       <span>{group.fullLabel}</span>
-                      <span
-                        className="tabular"
-                        style={
-                          group.isLiability && groupTotal > 0
-                            ? { color: 'var(--negative)' }
-                            : undefined
-                        }
-                      >
-                        {group.isLiability && groupTotal > 0 && !privacyMode ? '-' : ''}
-                        {formatMoney(groupTotal, currency, {
-                          masked: privacyMode,
-                        })}
-                      </span>
+                      <div className="asset-group-right">
+                        <span
+                          className="tabular"
+                          style={
+                            group.isLiability && groupTotal > 0
+                              ? { color: 'var(--negative)' }
+                              : undefined
+                          }
+                        >
+                          {group.isLiability && groupTotal > 0 && !privacyMode ? '-' : ''}
+                          {formatMoney(groupTotal, currency, {
+                            masked: privacyMode,
+                          })}
+                        </span>
+                        {groupPnL && !privacyMode && (
+                          <div className={`asset-group-pnl tabular ${groupPnLClass}`}>
+                            {formatSignedMoney(groupPnL.profit, currency, {
+                              compact: true,
+                            })}{' '}
+                            ({formatSignedPercent(groupPnL.percent)})
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {group.items.map((item) => {
@@ -1243,6 +1376,21 @@ export default function App() {
                         usdToVnd
                       );
                       const nativeVal = getAssetNativeValue(item);
+                      const itemPnL = getAssetPnL(item);
+                      const itemPnLProfitDisplay = itemPnL
+                        ? convertCurrency(
+                            itemPnL.profit,
+                            item.currency || 'VND',
+                            currency,
+                            usdToVnd
+                          )
+                        : 0;
+                      const itemPnLClass =
+                        itemPnL && itemPnL.profit > 0.005
+                          ? 'pnl-pos'
+                          : itemPnL && itemPnL.profit < -0.005
+                            ? 'pnl-neg'
+                            : 'pnl-flat';
                       const detailParts = [];
                       if (
                         item.category === 'bank' ||
@@ -1372,6 +1520,16 @@ export default function App() {
                                 <div className="asset-native tabular">
                                   {isDebt && nativeVal > 0 ? '-' : ''}
                                   {formatMoney(nativeVal, item.currency)}
+                                </div>
+                              )}
+                              {itemPnL && !privacyMode && (
+                                <div className={`asset-pnl tabular ${itemPnLClass}`}>
+                                  {formatSignedMoney(
+                                    itemPnLProfitDisplay,
+                                    currency,
+                                    { compact: true }
+                                  )}{' '}
+                                  ({formatSignedPercent(itemPnL.percent)})
                                 </div>
                               )}
                             </div>

@@ -8,7 +8,11 @@ import {
   formatMoney,
   formatNumber,
   formatNumericDate,
+  formatSignedMoney,
+  formatSignedPercent,
+  getAssetAvgBuyPrice,
   getAssetNativeValue,
+  getAssetPnL,
   makeId,
   parseDecimalInput,
   roundAmount,
@@ -186,20 +190,8 @@ export function AssetModal({
     asset?.category === 'cash' ||
     asset?.category === 'debt';
 
-  const avgBuyPrice = useMemo(() => {
-    if (!asset || assetIsBalanceMode) return null;
-    let totalCost = 0;
-    let totalQty = 0;
-    for (const entry of asset.history || []) {
-      const d = Number(entry.delta) || 0;
-      const p = Number(entry.unitPrice) || 0;
-      if (d > 0 && p > 0) {
-        totalCost += d * p;
-        totalQty += d;
-      }
-    }
-    return totalQty > 0 ? totalCost / totalQty : null;
-  }, [asset, assetIsBalanceMode]);
+  const avgBuyPrice = useMemo(() => getAssetAvgBuyPrice(asset), [asset]);
+  const historyPnL = useMemo(() => getAssetPnL(asset), [asset]);
 
   if (!open) return null;
 
@@ -225,6 +217,24 @@ export function AssetModal({
     displayCurrency,
     usdToVnd
   );
+  const draftPnL =
+    isEditing &&
+    !isBalanceMode &&
+    avgBuyPrice !== null &&
+    avgBuyPrice > 0 &&
+    draft.quantity > 0 &&
+    draft.unitPrice > 0 &&
+    currency === (asset?.currency || currency)
+      ? (() => {
+          const costBasis = draft.quantity * avgBuyPrice;
+          const profit = nativeTotal - costBasis;
+          return {
+            costBasis,
+            profit,
+            percent: (profit / costBasis) * 100,
+          };
+        })()
+      : null;
 
   function getUnitDisplayLabel(targetAsset) {
     if (!targetAsset) return '';
@@ -881,6 +891,21 @@ export function AssetModal({
                   {formatMoney(convertedTotal, displayCurrency)}
                 </div>
               )}
+              {draftPnL && (
+                <div
+                  className={`tabular ${
+                    draftPnL.profit > 0.005
+                      ? 'pnl-pos'
+                      : draftPnL.profit < -0.005
+                        ? 'pnl-neg'
+                        : 'pnl-flat'
+                  }`}
+                  style={{ fontSize: 12, fontWeight: 600, marginTop: 2 }}
+                >
+                  {t('assets.pnlLabel')}: {formatSignedMoney(draftPnL.profit, currency)} (
+                  {formatSignedPercent(draftPnL.percent)})
+                </div>
+              )}
             </div>
           </div>
 
@@ -917,27 +942,65 @@ export function AssetModal({
         {isEditing && modalTab === 'history' && (
           <div className="form-grid">
             <div className="history-summary-card">
-              <div>
-                <div className="history-summary-label">
-                  {t('assetHistory.summaryTotal')}
-                </div>
-                <div className="history-summary-value tabular">
-                  {formatHistoryValue(
-                    assetIsBalanceMode ? asset.balance : asset.quantity,
-                    asset
-                  )}
-                </div>
-              </div>
-              {avgBuyPrice !== null && (
-                <div style={{ textAlign: 'right' }}>
+              <div className="history-summary-row">
+                <div>
                   <div className="history-summary-label">
-                    {t('assetHistory.avgPrice')}
+                    {t('assetHistory.summaryTotal')}
                   </div>
-                  <div
-                    className="tabular"
-                    style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
-                  >
-                    {formatMoney(avgBuyPrice, asset.currency || 'VND')}
+                  <div className="history-summary-value tabular">
+                    {formatHistoryValue(
+                      assetIsBalanceMode ? asset.balance : asset.quantity,
+                      asset
+                    )}
+                  </div>
+                </div>
+                {avgBuyPrice !== null && (
+                  <div style={{ textAlign: 'right' }}>
+                    <div className="history-summary-label">
+                      {t('assetHistory.avgPrice')}
+                    </div>
+                    <div
+                      className="tabular"
+                      style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
+                    >
+                      {formatMoney(avgBuyPrice, asset.currency || 'VND')}
+                    </div>
+                  </div>
+                )}
+              </div>
+              {historyPnL && (
+                <div className="history-summary-row history-summary-divider">
+                  <div>
+                    <div className="history-summary-label">
+                      {t('assetHistory.costBasis')}
+                    </div>
+                    <div
+                      className="tabular"
+                      style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
+                    >
+                      {formatMoney(historyPnL.costBasis, asset.currency || 'VND')}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div className="history-summary-label">
+                      {t('assetHistory.pnl')}
+                    </div>
+                    <div
+                      className={`tabular ${
+                        historyPnL.profit > 0.005
+                          ? 'pnl-pos'
+                          : historyPnL.profit < -0.005
+                            ? 'pnl-neg'
+                            : 'pnl-flat'
+                      }`}
+                      style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
+                    >
+                      {formatSignedMoney(
+                        historyPnL.profit,
+                        asset.currency || 'VND'
+                      )}{' '}
+                      ({formatSignedPercent(historyPnL.percent)})
+                    </div>
                   </div>
                 </div>
               )}

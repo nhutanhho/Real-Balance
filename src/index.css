@@ -772,16 +772,108 @@ button {
   gap: 8px;
 }
 
-.asset-group-header {
+.pnl-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.pnl-summary-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.pnl-summary-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.pnl-summary-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.pnl-summary-badge.pos {
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+
+.pnl-summary-badge.neg {
+  background: var(--negative-soft);
+  color: var(--negative);
+}
+
+.pnl-summary-badge.flat {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.pnl-summary-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pnl-summary-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.pnl-summary-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 2px;
+}
+
+.pnl-pos {
+  color: var(--positive);
+}
+
+.pnl-neg {
+  color: var(--negative);
+}
+
+.pnl-flat {
+  color: var(--text-muted);
+}
+
+.asset-group-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
   padding: 4px 4px 0;
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
+}
+
+.asset-group-right {
+  text-align: right;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.asset-group-pnl {
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 1px;
 }
 
 .asset-card {
@@ -848,6 +940,12 @@ button {
 .asset-native {
   font-size: 11px;
   color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.asset-pnl {
+  font-size: 11px;
+  font-weight: 600;
   margin-top: 2px;
 }
 
@@ -1302,12 +1400,23 @@ button {
 
 .history-summary-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
+}
+
+.history-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.history-summary-divider {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
 }
 
 .history-summary-label {

@@ -29,6 +29,64 @@ export function getAssetValueInCurrency(asset, targetCurrency, usdToVnd) {
   return convertCurrency(native, asset.currency || 'VND', targetCurrency, usdToVnd);
 }
 
+export function getAssetAvgBuyPrice(asset) {
+  if (
+    !asset ||
+    asset.category === 'bank' ||
+    asset.category === 'cash' ||
+    asset.category === 'debt'
+  ) {
+    return null;
+  }
+  let totalCost = 0;
+  let totalQty = 0;
+  for (const entry of asset.history || []) {
+    const d = Number(entry.delta) || 0;
+    const p = Number(entry.unitPrice) || 0;
+    if (d > 0 && p > 0) {
+      totalCost += d * p;
+      totalQty += d;
+    }
+  }
+  return totalQty > 0 ? totalCost / totalQty : null;
+}
+
+export function getAssetPnL(asset) {
+  const avgBuyPrice = getAssetAvgBuyPrice(asset);
+  if (avgBuyPrice === null || avgBuyPrice <= 0) return null;
+  const qty = Number(asset.quantity) || 0;
+  const currentPrice = Number(asset.unitPrice) || 0;
+  if (qty <= 0 || currentPrice <= 0) return null;
+
+  const costBasis = qty * avgBuyPrice;
+  const currentValue = qty * currentPrice;
+  const profit = currentValue - costBasis;
+  const percent = (profit / costBasis) * 100;
+
+  return {
+    avgBuyPrice,
+    costBasis,
+    currentValue,
+    profit,
+    percent,
+  };
+}
+
+export function formatSignedMoney(amount, currency = 'VND', { compact = false } = {}) {
+  const num = Number(amount) || 0;
+  const abs = Math.abs(num);
+  const sign = num > 0 ? '+' : num < 0 ? '−' : '';
+  if (compact) {
+    const useCompact =
+      (currency === 'VND' && abs >= 1_000_000) ||
+      (currency === 'USD' && abs >= 10_000);
+    if (useCompact) {
+      return `${sign}${formatCompact(abs, currency)}`;
+    }
+  }
+  return `${sign}${formatMoney(abs, currency)}`;
+}
+
 export function formatMoney(amount, currency = 'VND', { masked = false } = {}) {
   if (masked) {
     return currency === 'VND' ? '•••••••• ₫' : '$••••••';
