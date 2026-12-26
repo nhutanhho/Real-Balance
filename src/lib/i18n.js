@@ -315,6 +315,18 @@ export const TRANSLATIONS = {
     'toast.okxSynced': 'Synced {count} coin(s) from OKX Exchange',
     'toast.okxSyncedEmpty': 'OKX Exchange connected — no non-zero balances found',
     'toast.okxRemoved': 'OKX Exchange disconnected',
+
+    // Live price update report
+    'priceUpdate.title': 'Live Price Updates',
+    'priceUpdate.summary': '{total} checked • {changed} changed',
+    'priceUpdate.filterAll': 'All ({count})',
+    'priceUpdate.filterUp': 'Up ({count})',
+    'priceUpdate.filterDown': 'Down ({count})',
+    'priceUpdate.filterSame': 'Unchanged ({count})',
+    'priceUpdate.unchanged': 'Unchanged',
+    'priceUpdate.newBadge': 'New',
+    'priceUpdate.fxName': 'USD → VND Rate',
+    'priceUpdate.close': 'Done',
   },
 
   vi: {
@@ -628,6 +640,18 @@ export const TRANSLATIONS = {
     'toast.okxSynced': 'Đã đồng bộ {count} coin từ sàn OKX',
     'toast.okxSyncedEmpty': 'Đã kết nối sàn OKX — chưa có số dư',
     'toast.okxRemoved': 'Đã ngắt kết nối sàn OKX',
+
+    // Live price update report
+    'priceUpdate.title': 'Chi tiết cập nhật giá',
+    'priceUpdate.summary': 'Đã kiểm tra {total} • {changed} thay đổi',
+    'priceUpdate.filterAll': 'Tất cả ({count})',
+    'priceUpdate.filterUp': 'Tăng ({count})',
+    'priceUpdate.filterDown': 'Giảm ({count})',
+    'priceUpdate.filterSame': 'Không đổi ({count})',
+    'priceUpdate.unchanged': 'Không đổi',
+    'priceUpdate.newBadge': 'Mới',
+    'priceUpdate.fxName': 'Tỷ giá USD → VND',
+    'priceUpdate.close': 'Đóng',
   },
 };
 

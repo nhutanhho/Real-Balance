@@ -62,6 +62,7 @@ import { AssetModal } from './components/AssetModal';
 import { WalletModal } from './components/WalletModal';
 import { PinLock } from './components/PinLock';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { PriceUpdateModal } from './components/PriceUpdateModal';
 
 const TABS = [
   { id: 'overview', labelKey: 'tab.overview', icon: Home },
@@ -84,6 +85,7 @@ export default function App() {
   const [defaultModalCategory, setDefaultModalCategory] = useState('bank');
 
   const [refreshing, setRefreshing] = useState(false);
+  const [priceUpdateReport, setPriceUpdateReport] = useState(null);
   const [toast, setToast] = useState('');
   const [confirmState, setConfirmState] = useState(null);
   const [unlocked, setUnlocked] = useState(() => {
@@ -501,14 +503,74 @@ export default function App() {
   async function handleRefreshLivePrices() {
     if (refreshing) return;
     setRefreshing(true);
-    let updatedCount = 0;
     let nextRate = usdToVnd;
+    let fxFetched = false;
+    const priceChanges = [];
+
+    const recordPriceChange = (asset, oldPrice, newPrice, extra = {}) => {
+      const prevNum = Number(oldPrice);
+      const nextNum = Number(newPrice);
+      if (!Number.isFinite(nextNum) || nextNum <= 0) return;
+
+      const isFx = extra.kind === 'fx';
+      const isNew = extra.isNew === true || !Number.isFinite(prevNum) || prevNum <= 0;
+      const itemCurrency = extra.currency || asset?.currency || 'VND';
+      const diff = isNew ? 0 : nextNum - prevNum;
+      const threshold =
+        isFx || itemCurrency === 'VND'
+          ? 0.5
+          : Math.abs(prevNum) >= 1000
+            ? 0.5
+            : Math.abs(prevNum) >= 1
+              ? 0.005
+              : 0.000001;
+      const direction = isNew
+        ? 'up'
+        : Math.abs(diff) < threshold
+          ? 'same'
+          : diff > 0
+            ? 'up'
+            : 'down';
+      const pct = !isNew && prevNum > 0 ? (diff / prevNum) * 100 : null;
+
+      priceChanges.push({
+        id: extra.id || asset.id,
+        kind: extra.kind || 'asset',
+        category: extra.category || asset.category,
+        name: extra.name || asset.name || asset.symbol || '',
+        symbol: extra.symbol ?? asset.symbol ?? '',
+        institution: extra.institution ?? asset.institution ?? '',
+        unit: extra.unit ?? asset.unit,
+        currency: itemCurrency,
+        oldPrice: isNew ? null : prevNum,
+        newPrice: nextNum,
+        diff,
+        pct,
+        direction,
+        isNew,
+      });
+    };
 
     try {
+      const prevAssetsById = new Map(assets.map((a) => [a.id, a]));
+
       try {
         nextRate = await fetchLiveExchangeRate();
+        fxFetched = true;
       } catch {
         // Keep existing FX rate if unreachable
+      }
+
+      if (fxFetched) {
+        recordPriceChange(null, usdToVnd, nextRate, {
+          id: 'fx-usd-vnd',
+          kind: 'fx',
+          category: 'fx',
+          name: t('priceUpdate.fxName'),
+          symbol: 'USD/VND',
+          institution: '',
+          currency: 'VND',
+        });
       }
 
       const cryptoSymbols = assets
@@ -566,6 +628,8 @@ export default function App() {
         }
       }
 
+      const nowIso = new Date().toISOString();
+
       // Re-sync any tracked on-chain wallets & OKX Exchange
       let nextAssets = assets.map((a) => {
         if (
@@ -579,11 +643,11 @@ export default function App() {
           if (quote) {
             const newPrice = a.currency === 'VND' ? quote.vnd : quote.usd;
             if (typeof newPrice === 'number' && newPrice > 0) {
-              updatedCount += 1;
+              recordPriceChange(a, a.unitPrice, newPrice);
               return {
                 ...a,
                 unitPrice: newPrice,
-                updatedAt: new Date().toISOString(),
+                updatedAt: nowIso,
               };
             }
           }
@@ -596,11 +660,11 @@ export default function App() {
               a.currency === 'USD' && nextRate > 0
                 ? Number((quote.price / nextRate).toFixed(4))
                 : quote.price;
-            updatedCount += 1;
+            recordPriceChange(a, a.unitPrice, newPrice);
             return {
               ...a,
               unitPrice: newPrice,
-              updatedAt: new Date().toISOString(),
+              updatedAt: nowIso,
             };
           }
           return a;
@@ -613,11 +677,11 @@ export default function App() {
               a.currency === 'USD' && nextRate > 0
                 ? Number((quote.nav / nextRate).toFixed(4))
                 : quote.nav;
-            updatedCount += 1;
+            recordPriceChange(a, a.unitPrice, newPrice);
             return {
               ...a,
               unitPrice: newPrice,
-              updatedAt: new Date().toISOString(),
+              updatedAt: nowIso,
             };
           }
         }
@@ -632,11 +696,11 @@ export default function App() {
               nextRate
             );
             if (typeof newPrice === 'number' && newPrice > 0) {
-              updatedCount += 1;
+              recordPriceChange(a, a.unitPrice, newPrice);
               return {
                 ...a,
                 unitPrice: newPrice,
-                updatedAt: new Date().toISOString(),
+                updatedAt: nowIso,
               };
             }
           }
@@ -648,11 +712,16 @@ export default function App() {
         for (const w of wallets) {
           try {
             const res = await fetchWalletHoldings(w.address, w.label);
+            for (const holding of res.holdings) {
+              const prevHolding = prevAssetsById.get(holding.id);
+              recordPriceChange(holding, prevHolding?.unitPrice, holding.unitPrice, {
+                isNew: !prevHolding,
+              });
+            }
             nextAssets = [
               ...nextAssets.filter((a) => a.walletAddress !== res.address),
               ...res.holdings,
             ];
-            updatedCount += res.holdings.length;
           } catch {
             // Keep existing balances if RPC unreachable
           }
@@ -666,12 +735,17 @@ export default function App() {
             settings.okxProxyUrl,
             settings.okxProxyToken
           );
+          for (const holding of okxRes.holdings) {
+            const prevHolding = prevAssetsById.get(holding.id);
+            recordPriceChange(holding, prevHolding?.unitPrice, holding.unitPrice, {
+              isNew: !prevHolding,
+            });
+          }
           nextAssets = [
             ...nextAssets.filter((a) => a.source !== 'okx_exchange'),
             ...okxRes.holdings,
           ];
           nextOkxSyncedAt = okxRes.syncedAt;
-          updatedCount += okxRes.holdings.length;
         } catch {
           // Keep existing OKX Exchange balances if Worker unreachable
         }
@@ -684,14 +758,18 @@ export default function App() {
           ...prev.settings,
           usdToVnd: nextRate,
           okxLastSyncedAt: nextOkxSyncedAt,
-          lastRatesUpdatedAt: new Date().toISOString(),
+          lastRatesUpdatedAt: nowIso,
         },
       }));
 
-      const parts = [];
-      if (nextRate !== usdToVnd) parts.push(`FX ${nextRate.toLocaleString('en-US')}`);
-      if (updatedCount > 0) parts.push(t('toast.cryptoUpdated', { count: updatedCount }));
-      showToast(parts.length > 0 ? parts.join(' • ') : t('toast.upToDate'));
+      if (priceChanges.length > 0) {
+        setPriceUpdateReport({
+          updatedAt: nowIso,
+          items: priceChanges,
+        });
+      } else {
+        showToast(t('toast.upToDate'));
+      }
     } catch {
       showToast(t('toast.offline'));
     } finally {
@@ -2121,6 +2199,14 @@ export default function App() {
         onSyncOkxExchange={handleSyncOkxExchange}
         onDisconnectOkxExchange={handleDisconnectOkxExchange}
         onClose={() => setWalletModalOpen(false)}
+      />
+
+      {/* Live Price Update Summary Modal */}
+      <PriceUpdateModal
+        open={Boolean(priceUpdateReport)}
+        report={priceUpdateReport}
+        t={t}
+        onClose={() => setPriceUpdateReport(null)}
       />
 
       <ConfirmDialog
