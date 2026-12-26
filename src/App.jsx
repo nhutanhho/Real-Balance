@@ -378,6 +378,8 @@ export default function App() {
     setEditingAsset(updated);
     if (action === 'added') {
       showToast(t('toast.historyAdded'));
+    } else if (action === 'updated') {
+      showToast(t('toast.historyUpdated'));
     } else if (action === 'deleted') {
       showToast(t('toast.historyDeleted'));
     }

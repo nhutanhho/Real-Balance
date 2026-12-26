@@ -1342,6 +1342,11 @@ button {
   background: var(--bg);
 }
 
+.history-quick-form.editing {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
 .history-quick-header {
   display: flex;
   align-items: center;
@@ -1370,6 +1375,19 @@ button {
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--bg);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.history-entry.editing {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.history-entry-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .history-entry-left {

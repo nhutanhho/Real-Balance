@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Pencil, Trash2, X } from 'lucide-react';
 import { CATEGORIES, CATEGORY_MAP, GOLD_UNITS } from '../lib/constants';
 import {
   buildHistoryTimeline,
@@ -117,8 +117,10 @@ export function AssetModal({
   const [entryUnitPrice, setEntryUnitPrice] = useState('');
   const [entryNote, setEntryNote] = useState('');
   const [historyError, setHistoryError] = useState('');
+  const [editingEntryId, setEditingEntryId] = useState(null);
 
   const openKeyRef = useRef('');
+  const historyFormRef = useRef(null);
 
   useEffect(() => {
     if (!open) {
@@ -133,6 +135,7 @@ export function AssetModal({
       setModalTab('details');
       setError('');
       setHistoryError('');
+      setEditingEntryId(null);
       setEntryType('add');
       setEntryAmount('');
       setEntryDate(todayDateKey());
@@ -377,7 +380,37 @@ export function AssetModal({
     onSave(saved);
   }
 
-  function handleAddHistoryEntry(e) {
+  function resetHistoryForm() {
+    setEditingEntryId(null);
+    setHistoryError('');
+    setEntryType('add');
+    setEntryAmount('');
+    setEntryDate(todayDateKey());
+    setEntryNote('');
+    setEntryUnitPrice(
+      asset?.unitPrice != null && Number(asset.unitPrice) > 0
+        ? String(asset.unitPrice)
+        : ''
+    );
+  }
+
+  function handleStartEditHistoryEntry(entry) {
+    const delta = Number(entry.delta) || 0;
+    setEditingEntryId(entry.id);
+    setHistoryError('');
+    setEntryType(delta < 0 ? 'remove' : 'add');
+    setEntryAmount(String(Math.abs(delta)));
+    setEntryDate(entry.date || todayDateKey());
+    setEntryUnitPrice(
+      entry.unitPrice != null && Number(entry.unitPrice) > 0
+        ? String(entry.unitPrice)
+        : ''
+    );
+    setEntryNote(entry.note || '');
+    historyFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function handleSubmitHistoryEntry(e) {
     e.preventDefault();
     if (!asset || !onQuickUpdate) return;
     setHistoryError('');
@@ -394,11 +427,6 @@ export function AssetModal({
     const signedDelta = roundAmount(
       entryType === 'remove' ? -rawAmount : rawAmount
     );
-    const nextTotal = roundAmount(currentTotal + signedDelta);
-    if (nextTotal < 0) {
-      setHistoryError(t('assetHistory.errorNegative'));
-      return;
-    }
 
     const nowIso = new Date().toISOString();
     const parsedPrice = entryUnitPrice.trim()
@@ -406,6 +434,61 @@ export function AssetModal({
       : 0;
     const hasValidPrice =
       !assetIsBalanceMode && !Number.isNaN(parsedPrice) && parsedPrice > 0;
+
+    if (editingEntryId) {
+      const currentHistory = Array.isArray(asset.history) ? asset.history : [];
+      const oldEntry = currentHistory.find((h) => h.id === editingEntryId);
+      if (!oldEntry) {
+        resetHistoryForm();
+        return;
+      }
+
+      const oldDelta = Number(oldEntry.delta) || 0;
+      const nextTotal = roundAmount(currentTotal - oldDelta + signedDelta);
+      if (nextTotal < 0) {
+        setHistoryError(t('assetHistory.errorNegative'));
+        return;
+      }
+
+      const updatedEntry = {
+        ...oldEntry,
+        date: entryDate || todayDateKey(),
+        delta: signedDelta,
+      };
+      if (hasValidPrice) {
+        updatedEntry.unitPrice = parsedPrice;
+      } else {
+        delete updatedEntry.unitPrice;
+      }
+      if (entryNote.trim()) {
+        updatedEntry.note = entryNote.trim();
+      } else {
+        delete updatedEntry.note;
+      }
+
+      const nextHistory = currentHistory.map((h) =>
+        h.id === editingEntryId ? updatedEntry : h
+      );
+
+      const updated = {
+        ...asset,
+        ...(assetIsBalanceMode
+          ? { balance: nextTotal }
+          : { quantity: nextTotal }),
+        history: nextHistory,
+        updatedAt: nowIso,
+      };
+
+      onQuickUpdate(updated, 'updated');
+      resetHistoryForm();
+      return;
+    }
+
+    const nextTotal = roundAmount(currentTotal + signedDelta);
+    if (nextTotal < 0) {
+      setHistoryError(t('assetHistory.errorNegative'));
+      return;
+    }
 
     const nextHistory = Array.isArray(asset.history) ? [...asset.history] : [];
     if (nextHistory.length === 0 && currentTotal > 0) {
@@ -447,6 +530,9 @@ export function AssetModal({
 
   function handleDeleteHistoryEntry(entry) {
     if (!asset || !onQuickUpdate) return;
+    if (editingEntryId === entry.id) {
+      resetHistoryForm();
+    }
     const currentTotal = assetIsBalanceMode
       ? Number(asset.balance) || 0
       : Number(asset.quantity) || 0;
@@ -859,10 +945,16 @@ export function AssetModal({
 
             <HistorySparkline chronoEntries={chronoEntries} />
 
-            <form className="history-quick-form" onSubmit={handleAddHistoryEntry}>
+            <form
+              ref={historyFormRef}
+              className={`history-quick-form${editingEntryId ? ' editing' : ''}`}
+              onSubmit={handleSubmitHistoryEntry}
+            >
               <div className="history-quick-header">
                 <span className="history-quick-title">
-                  {t('assetHistory.addTitle')}
+                  {editingEntryId
+                    ? t('assetHistory.editTitle')
+                    : t('assetHistory.addTitle')}
                 </span>
                 <div className="segmented">
                   <button
@@ -956,9 +1048,33 @@ export function AssetModal({
                 </div>
               )}
 
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                {t('assetHistory.submitAdd')}
-              </button>
+              {editingEntryId ? (
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ flex: 1 }}
+                    onClick={resetHistoryForm}
+                  >
+                    {t('assetHistory.cancelEdit')}
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    style={{ flex: 1.4 }}
+                  >
+                    {t('assetHistory.submitEdit')}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={{ width: '100%' }}
+                >
+                  {t('assetHistory.submitAdd')}
+                </button>
+              )}
             </form>
 
             {timeline.length === 0 ? (
@@ -969,6 +1085,7 @@ export function AssetModal({
               <div className="history-timeline">
                 {timeline.map((entry) => {
                   const isPos = (Number(entry.delta) || 0) >= 0;
+                  const isEditingEntry = editingEntryId === entry.id;
                   const metaParts = [];
                   if (!assetIsBalanceMode && Number(entry.unitPrice) > 0) {
                     metaParts.push(
@@ -979,7 +1096,10 @@ export function AssetModal({
                     metaParts.push(entry.note);
                   }
                   return (
-                    <div key={entry.id} className="history-entry">
+                    <div
+                      key={entry.id}
+                      className={`history-entry${isEditingEntry ? ' editing' : ''}`}
+                    >
                       <div className="history-entry-left">
                         <div className="history-entry-top">
                           <span
@@ -1003,15 +1123,30 @@ export function AssetModal({
                           </div>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        style={{ width: 32, height: 32, flexShrink: 0 }}
-                        onClick={() => handleDeleteHistoryEntry(entry)}
-                        aria-label={t('assetHistory.deleteAria')}
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="history-entry-actions">
+                        <button
+                          type="button"
+                          className={`icon-btn${isEditingEntry ? ' primary' : ''}`}
+                          style={{ width: 32, height: 32 }}
+                          onClick={() =>
+                            isEditingEntry
+                              ? resetHistoryForm()
+                              : handleStartEditHistoryEntry(entry)
+                          }
+                          aria-label={t('assetHistory.editAria')}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ width: 32, height: 32 }}
+                          onClick={() => handleDeleteHistoryEntry(entry)}
+                          aria-label={t('assetHistory.deleteAria')}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
