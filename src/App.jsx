@@ -42,12 +42,15 @@ import { createTranslator, LANGUAGES } from './lib/i18n';
 import {
   buildDemoState,
   buildEmptyState,
+  computeGoldUnitPrice,
   computeTotalVnd,
   fetchLiveCryptoPrices,
   fetchLiveExchangeRate,
   fetchLiveFmarketPrices,
+  fetchLiveGoldPrices,
   fetchLiveVnStockPrices,
   loadState,
+  resolveGoldPriceType,
   saveState,
 } from './lib/storage';
 import { fetchWalletHoldings, isValidEvmAddress } from './lib/wallet';
@@ -550,6 +553,19 @@ export default function App() {
         }
       }
 
+      const hasAutoGold = assets.some(
+        (a) => a.category === 'gold' && resolveGoldPriceType(a) !== null
+      );
+
+      let goldMap = {};
+      if (hasAutoGold) {
+        try {
+          goldMap = await fetchLiveGoldPrices();
+        } catch {
+          // Graceful fallback when offline or unreachable
+        }
+      }
+
       // Re-sync any tracked on-chain wallets & OKX Exchange
       let nextAssets = assets.map((a) => {
         if (
@@ -603,6 +619,26 @@ export default function App() {
               unitPrice: newPrice,
               updatedAt: new Date().toISOString(),
             };
+          }
+        }
+        if (a.category === 'gold') {
+          const code = resolveGoldPriceType(a);
+          const quote = code ? goldMap[code] : null;
+          if (quote) {
+            const newPrice = computeGoldUnitPrice(
+              quote,
+              a.unit || 'chi',
+              a.currency || 'VND',
+              nextRate
+            );
+            if (typeof newPrice === 'number' && newPrice > 0) {
+              updatedCount += 1;
+              return {
+                ...a,
+                unitPrice: newPrice,
+                updatedAt: new Date().toISOString(),
+              };
+            }
           }
         }
         return a;

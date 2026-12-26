@@ -1,6 +1,11 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Pencil, Trash2, X } from 'lucide-react';
-import { CATEGORIES, CATEGORY_MAP, GOLD_UNITS } from '../lib/constants';
+import {
+  CATEGORIES,
+  CATEGORY_MAP,
+  GOLD_PRICE_TYPES,
+  GOLD_UNITS,
+} from '../lib/constants';
 import {
   buildHistoryTimeline,
   convertCurrency,
@@ -111,6 +116,7 @@ export function AssetModal({
   const [quantity, setQuantity] = useState('');
   const [unitPrice, setUnitPrice] = useState('');
   const [unit, setUnit] = useState('chi');
+  const [goldType, setGoldType] = useState('');
   const [maturityDate, setMaturityDate] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -166,6 +172,7 @@ export function AssetModal({
       setQuantity(asset.quantity != null ? String(asset.quantity) : '');
       setUnitPrice(asset.unitPrice != null ? String(asset.unitPrice) : '');
       setUnit(asset.unit || 'chi');
+      setGoldType(asset.goldType || '');
       setMaturityDate(asset.maturityDate || '');
       setNote(asset.note || '');
     } else {
@@ -179,6 +186,7 @@ export function AssetModal({
       setQuantity('');
       setUnitPrice('');
       setUnit('chi');
+      setGoldType('');
       setMaturityDate('');
       setNote('');
     }
@@ -366,9 +374,15 @@ export function AssetModal({
       delete base.quantity;
       delete base.unitPrice;
       delete base.unit;
+      delete base.goldType;
     } else {
       delete base.balance;
-      if (category !== 'gold') delete base.unit;
+      if (category !== 'gold') {
+        delete base.unit;
+        delete base.goldType;
+      } else if (!goldType) {
+        delete base.goldType;
+      }
     }
 
     const saved = {
@@ -384,7 +398,9 @@ export function AssetModal({
         : {
             quantity: numQty,
             unitPrice: numPrice,
-            ...(category === 'gold' ? { unit } : {}),
+            ...(category === 'gold'
+              ? { unit, ...(goldType ? { goldType } : {}) }
+              : {}),
           }),
       ...(isSavings && maturityDate ? { maturityDate } : {}),
       note: note.trim(),
@@ -921,6 +937,28 @@ export function AssetModal({
                   </div>
                 )}
               </div>
+
+              {category === 'gold' && (
+                <div className="field">
+                  <label htmlFor="asset-gold-type">{t('modal.goldType')}</label>
+                  <select
+                    id="asset-gold-type"
+                    value={goldType}
+                    onChange={(e) => setGoldType(e.target.value)}
+                  >
+                    <option value="">{t('modal.goldTypeAuto')}</option>
+                    {GOLD_PRICE_TYPES.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {typeof document !== 'undefined' &&
+                        document.documentElement.lang === 'en'
+                          ? item.labelEn
+                          : item.label}
+                      </option>
+                    ))}
+                    <option value="manual">{t('modal.goldTypeManual')}</option>
+                  </select>
+                </div>
+              )}
             </>
           )}
 

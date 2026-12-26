@@ -65,6 +65,28 @@ export const GOLD_UNITS = [
   { id: 'oz', label: 'troy oz' },
 ];
 
+export const GOLD_GRAMS_PER_UNIT = {
+  chi: 3.75,
+  luong: 37.5,
+  gram: 1,
+  oz: 31.1034768,
+};
+
+export const GOLD_PRICE_TYPES = [
+  { id: 'SJL1L10', label: 'SJC 9999 (Vàng miếng)', labelEn: 'SJC 9999 (Bars)' },
+  { id: 'SJ9999', label: 'SJC 9999 (Nhẫn)', labelEn: 'SJC 9999 (Rings)' },
+  { id: 'BT9999NTT', label: 'Bảo Tín 9999 (Nhẫn)', labelEn: 'Bao Tin 9999 (Rings)' },
+  { id: 'BTSJC', label: 'Bảo Tín SJC', labelEn: 'Bao Tin SJC' },
+  { id: 'PQHN24NTT', label: 'PNJ 24K (Nhẫn trơn)', labelEn: 'PNJ 24K (Rings)' },
+  { id: 'PQHNVM', label: 'PNJ (Vàng miếng)', labelEn: 'PNJ (Bars)' },
+  { id: 'DOHNL', label: 'DOJI Hà Nội', labelEn: 'DOJI Hanoi' },
+  { id: 'DOHCML', label: 'DOJI HCM', labelEn: 'DOJI HCM' },
+  { id: 'DOJINHTV', label: 'DOJI Nữ trang / Nhẫn', labelEn: 'DOJI Jewelry / Rings' },
+  { id: 'VNGSJC', label: 'VN Gold SJC', labelEn: 'VN Gold SJC' },
+  { id: 'VIETTINMSJC', label: 'Viettin SJC', labelEn: 'Viettin SJC' },
+  { id: 'XAUUSD', label: 'Vàng thế giới (XAU/USD)', labelEn: 'World Gold (XAU/USD)' },
+];
+
 export const CRYPTO_COINGECKO_IDS = {
   BTC: 'bitcoin',
   ETH: 'ethereum',

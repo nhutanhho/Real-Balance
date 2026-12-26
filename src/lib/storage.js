@@ -1,4 +1,9 @@
-import { CRYPTO_COINGECKO_IDS, DEFAULT_USD_TO_VND } from './constants';
+import {
+  CRYPTO_COINGECKO_IDS,
+  DEFAULT_USD_TO_VND,
+  GOLD_GRAMS_PER_UNIT,
+  GOLD_PRICE_TYPES,
+} from './constants';
 import { getAssetValueInCurrency } from './format';
 
 const STORAGE_KEY = 'real_balance_state_v1';
@@ -368,4 +373,105 @@ export async function fetchLiveVnStockPrices(symbols) {
     };
   }
   return priceMap;
+}
+
+const VALID_GOLD_TYPE_CODES = new Set(GOLD_PRICE_TYPES.map((t) => t.id));
+
+export function resolveGoldPriceType(asset) {
+  if (!asset || asset.category !== 'gold') return null;
+
+  const explicit = String(asset.goldType || '').trim();
+  if (explicit === 'manual') return null;
+  if (explicit && VALID_GOLD_TYPE_CODES.has(explicit)) return explicit;
+
+  const sym = String(asset.symbol || '').toUpperCase().trim();
+  if (sym && VALID_GOLD_TYPE_CODES.has(sym)) return sym;
+
+  const text = `${asset.name || ''} ${asset.institution || ''}`.toLowerCase();
+  const isRing =
+    text.includes('nhẫn') ||
+    text.includes('nhan') ||
+    text.includes('ring') ||
+    text.includes('24k') ||
+    text.includes('9999');
+
+  if (
+    text.includes('xau') ||
+    text.includes('world') ||
+    text.includes('thế giới') ||
+    text.includes('the gioi')
+  ) {
+    return 'XAUUSD';
+  }
+  if (
+    text.includes('bảo tín') ||
+    text.includes('bao tin') ||
+    text.includes('btmc')
+  ) {
+    return text.includes('sjc') && !isRing ? 'BTSJC' : 'BT9999NTT';
+  }
+  if (text.includes('pnj')) {
+    return text.includes('miếng') ||
+      text.includes('mieng') ||
+      text.includes('sjc') ||
+      text.includes('hà nội') ||
+      text.includes('ha noi')
+      ? 'PQHNVM'
+      : 'PQHN24NTT';
+  }
+  if (text.includes('doji')) {
+    if (isRing || text.includes('nữ trang') || text.includes('nu trang')) {
+      return 'DOJINHTV';
+    }
+    return text.includes('hcm') ? 'DOHCML' : 'DOHNL';
+  }
+  if (text.includes('viettin') || text.includes('vietin')) {
+    return 'VIETTINMSJC';
+  }
+  if (text.includes('sjc')) {
+    return isRing ? 'SJ9999' : 'SJL1L10';
+  }
+
+  return isRing ? 'SJ9999' : 'SJL1L10';
+}
+
+export function computeGoldUnitPrice(
+  quote,
+  unit = 'chi',
+  targetCurrency = 'VND',
+  usdToVnd = DEFAULT_USD_TO_VND
+) {
+  if (!quote) return null;
+  const rawPrice = Number(quote.buy) > 0 ? Number(quote.buy) : Number(quote.sell);
+  if (!Number.isFinite(rawPrice) || rawPrice <= 0) return null;
+
+  const rate = Number(usdToVnd) > 0 ? Number(usdToVnd) : DEFAULT_USD_TO_VND;
+  const grams = GOLD_GRAMS_PER_UNIT[unit] || GOLD_GRAMS_PER_UNIT.chi;
+  const quoteCurrency = String(quote.currency || 'VND').toUpperCase();
+
+  if (quoteCurrency === 'USD') {
+    // XAUUSD is quoted in USD per troy oz (31.1034768g)
+    const usdPerUnit = rawPrice * (grams / GOLD_GRAMS_PER_UNIT.oz);
+    if (targetCurrency === 'VND') {
+      return Math.round(usdPerUnit * rate);
+    }
+    return Number(usdPerUnit.toFixed(2));
+  }
+
+  // Domestic VN gold prices are quoted in VND per lượng (37.5g = 10 chỉ)
+  const vndPerUnit = rawPrice * (grams / GOLD_GRAMS_PER_UNIT.luong);
+  if (targetCurrency === 'USD') {
+    return Number((vndPerUnit / rate).toFixed(2));
+  }
+  return Math.round(vndPerUnit);
+}
+
+export async function fetchLiveGoldPrices() {
+  const res = await fetch('https://www.vang.today/api/prices');
+  if (!res.ok) throw new Error('Gold price request failed');
+  const json = await res.json();
+  if (!json?.success || !json?.prices || typeof json.prices !== 'object') {
+    throw new Error('Invalid gold price data');
+  }
+  return json.prices;
 }
