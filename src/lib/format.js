@@ -29,7 +29,23 @@ export function getAssetValueInCurrency(asset, targetCurrency, usdToVnd) {
   return convertCurrency(native, asset.currency || 'VND', targetCurrency, usdToVnd);
 }
 
-export function getAssetAvgBuyPrice(asset) {
+function sortHistoryChrono(history = []) {
+  if (!Array.isArray(history) || history.length === 0) return [];
+  return history
+    .map((entry, idx) => ({ entry, idx }))
+    .sort((a, b) => {
+      const da = String(a.entry.date || '');
+      const db = String(b.entry.date || '');
+      if (da !== db) return da.localeCompare(db);
+      const ca = String(a.entry.createdAt || '');
+      const cb = String(b.entry.createdAt || '');
+      if (ca !== cb) return ca.localeCompare(cb);
+      return a.idx - b.idx;
+    })
+    .map(({ entry }) => entry);
+}
+
+export function getAssetCostBasis(asset) {
   if (
     !asset ||
     asset.category === 'bank' ||
@@ -38,37 +54,80 @@ export function getAssetAvgBuyPrice(asset) {
   ) {
     return null;
   }
-  let totalCost = 0;
-  let totalQty = 0;
-  for (const entry of asset.history || []) {
+
+  const chrono = sortHistoryChrono(asset.history);
+  let qty = 0;
+  let poolCost = 0;
+  let realizedProfit = 0;
+  let hasRealized = false;
+  let hasCostHistory = false;
+
+  for (const entry of chrono) {
     const d = Number(entry.delta) || 0;
     const p = Number(entry.unitPrice) || 0;
-    if (d > 0 && p > 0) {
-      totalCost += d * p;
-      totalQty += d;
+
+    if (d > 0) {
+      if (p > 0) {
+        poolCost += d * p;
+        qty = roundAmount(qty + d);
+        hasCostHistory = true;
+      }
+    } else if (d < 0 && qty > 0) {
+      const sellQty = -d;
+      const avgNow = poolCost / qty;
+      const matchedQty = Math.min(sellQty, qty);
+      if (p > 0) {
+        realizedProfit += matchedQty * (p - avgNow);
+        hasRealized = true;
+      }
+      qty = roundAmount(qty - matchedQty);
+      if (qty <= 1e-9) {
+        qty = 0;
+        poolCost = 0;
+      } else {
+        poolCost = Math.max(0, poolCost - matchedQty * avgNow);
+      }
     }
   }
-  return totalQty > 0 ? totalCost / totalQty : null;
+
+  const avgBuyPrice = qty > 0 && poolCost > 0 ? poolCost / qty : null;
+  return {
+    avgBuyPrice,
+    poolCost,
+    trackedQty: qty,
+    realizedProfit,
+    hasRealized,
+    hasCostHistory,
+  };
+}
+
+export function getAssetAvgBuyPrice(asset) {
+  const info = getAssetCostBasis(asset);
+  return info ? info.avgBuyPrice : null;
 }
 
 export function getAssetPnL(asset) {
-  const avgBuyPrice = getAssetAvgBuyPrice(asset);
-  if (avgBuyPrice === null || avgBuyPrice <= 0) return null;
+  const info = getAssetCostBasis(asset);
+  if (!info || info.avgBuyPrice === null || info.avgBuyPrice <= 0) return null;
   const qty = Number(asset.quantity) || 0;
   const currentPrice = Number(asset.unitPrice) || 0;
   if (qty <= 0 || currentPrice <= 0) return null;
 
-  const costBasis = qty * avgBuyPrice;
+  const costBasis = qty * info.avgBuyPrice;
   const currentValue = qty * currentPrice;
   const profit = currentValue - costBasis;
   const percent = (profit / costBasis) * 100;
+  const realizedProfit = info.hasRealized ? info.realizedProfit : 0;
 
   return {
-    avgBuyPrice,
+    avgBuyPrice: info.avgBuyPrice,
     costBasis,
     currentValue,
     profit,
     percent,
+    realizedProfit,
+    hasRealized: info.hasRealized,
+    totalProfit: profit + realizedProfit,
   };
 }
 
@@ -251,19 +310,10 @@ export function roundAmount(value, decimals = 8) {
 
 export function buildHistoryTimeline(history = []) {
   if (!Array.isArray(history) || history.length === 0) return [];
-  const indexed = history.map((entry, idx) => ({ entry, idx }));
-  indexed.sort((a, b) => {
-    const da = String(a.entry.date || '');
-    const db = String(b.entry.date || '');
-    if (da !== db) return da.localeCompare(db);
-    const ca = String(a.entry.createdAt || '');
-    const cb = String(b.entry.createdAt || '');
-    if (ca !== cb) return ca.localeCompare(cb);
-    return a.idx - b.idx;
-  });
+  const sorted = sortHistoryChrono(history);
 
   let running = 0;
-  const chrono = indexed.map(({ entry }) => {
+  const chrono = sorted.map((entry) => {
     running = roundAmount(running + (Number(entry.delta) || 0));
     return {
       ...entry,

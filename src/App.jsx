@@ -31,6 +31,7 @@ import {
   formatNumericDate,
   formatSignedMoney,
   formatSignedPercent,
+  getAssetCostBasis,
   getAssetNativeValue,
   getAssetPnL,
   getAssetValueInCurrency,
@@ -348,6 +349,8 @@ export default function App() {
   const filteredPnL = useMemo(() => {
     let totalCost = 0;
     let totalCurrent = 0;
+    let totalRealized = 0;
+    let hasRealized = false;
     let trackedCount = 0;
     let investmentCount = 0;
     for (const item of filteredAssets) {
@@ -359,9 +362,19 @@ export default function App() {
         continue;
       }
       investmentCount += 1;
+      const nativeCur = item.currency || 'VND';
+      const costInfo = getAssetCostBasis(item);
+      if (costInfo?.hasRealized) {
+        totalRealized += convertCurrency(
+          costInfo.realizedProfit,
+          nativeCur,
+          currency,
+          usdToVnd
+        );
+        hasRealized = true;
+      }
       const pnl = getAssetPnL(item);
       if (!pnl) continue;
-      const nativeCur = item.currency || 'VND';
       totalCost += convertCurrency(pnl.costBasis, nativeCur, currency, usdToVnd);
       totalCurrent += convertCurrency(
         pnl.currentValue,
@@ -371,13 +384,16 @@ export default function App() {
       );
       trackedCount += 1;
     }
-    if (trackedCount === 0 || totalCost <= 0) return null;
+    if ((trackedCount === 0 || totalCost <= 0) && !hasRealized) return null;
     const profit = totalCurrent - totalCost;
     return {
       totalCost,
       totalCurrent,
       profit,
-      percent: (profit / totalCost) * 100,
+      percent: totalCost > 0 ? (profit / totalCost) * 100 : null,
+      totalRealized,
+      hasRealized,
+      totalProfit: profit + totalRealized,
       trackedCount,
       investmentCount,
     };
@@ -1235,46 +1251,97 @@ export default function App() {
                 <div className="pnl-summary-top">
                   <span className="pnl-summary-title">
                     {t('assets.pnlSummaryTitle')}
-                    {filteredPnL.trackedCount < filteredPnL.investmentCount
+                    {filteredPnL.trackedCount > 0 &&
+                    filteredPnL.trackedCount < filteredPnL.investmentCount
                       ? ` · ${filteredPnL.trackedCount}/${filteredPnL.investmentCount}`
                       : ''}
                   </span>
-                  <span
-                    className={`pnl-summary-badge tabular ${
-                      filteredPnL.profit > 0.005
-                        ? 'pos'
-                        : filteredPnL.profit < -0.005
-                          ? 'neg'
-                          : 'flat'
+                  {filteredPnL.percent !== null && (
+                    <span
+                      className={`pnl-summary-badge tabular ${
+                        filteredPnL.profit > 0.005
+                          ? 'pos'
+                          : filteredPnL.profit < -0.005
+                            ? 'neg'
+                            : 'flat'
+                      }`}
+                    >
+                      {privacyMode
+                        ? '••••'
+                        : `${formatSignedMoney(filteredPnL.profit, currency, {
+                            compact: true,
+                          })} (${formatSignedPercent(filteredPnL.percent)})`}
+                    </span>
+                  )}
+                </div>
+                {filteredPnL.trackedCount > 0 && (
+                  <div className="pnl-summary-row">
+                    <div>
+                      <div className="pnl-summary-label">{t('assets.pnlCost')}</div>
+                      <div className="pnl-summary-value tabular">
+                        {formatMoney(filteredPnL.totalCost, currency, {
+                          masked: privacyMode,
+                        })}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div className="pnl-summary-label">
+                        {t('assets.pnlCurrent')}
+                      </div>
+                      <div className="pnl-summary-value tabular">
+                        {formatMoney(filteredPnL.totalCurrent, currency, {
+                          masked: privacyMode,
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {filteredPnL.hasRealized && (
+                  <div
+                    className={`pnl-summary-row${
+                      filteredPnL.trackedCount > 0 ? ' pnl-summary-divider' : ''
                     }`}
                   >
-                    {privacyMode
-                      ? '••••'
-                      : `${formatSignedMoney(filteredPnL.profit, currency, {
-                          compact: true,
-                        })} (${formatSignedPercent(filteredPnL.percent)})`}
-                  </span>
-                </div>
-                <div className="pnl-summary-row">
-                  <div>
-                    <div className="pnl-summary-label">{t('assets.pnlCost')}</div>
-                    <div className="pnl-summary-value tabular">
-                      {formatMoney(filteredPnL.totalCost, currency, {
-                        masked: privacyMode,
-                      })}
+                    <div>
+                      <div className="pnl-summary-label">
+                        {t('assetHistory.realizedPnl')}
+                      </div>
+                      <div
+                        className={`pnl-summary-sub tabular ${
+                          filteredPnL.totalRealized > 0.005
+                            ? 'pnl-pos'
+                            : filteredPnL.totalRealized < -0.005
+                              ? 'pnl-neg'
+                              : 'pnl-flat'
+                        }`}
+                      >
+                        {privacyMode
+                          ? '••••'
+                          : formatSignedMoney(filteredPnL.totalRealized, currency)}
+                      </div>
                     </div>
+                    {filteredPnL.trackedCount > 0 && (
+                      <div style={{ textAlign: 'right' }}>
+                        <div className="pnl-summary-label">
+                          {t('assetHistory.totalPnl')}
+                        </div>
+                        <div
+                          className={`pnl-summary-sub tabular ${
+                            filteredPnL.totalProfit > 0.005
+                              ? 'pnl-pos'
+                              : filteredPnL.totalProfit < -0.005
+                                ? 'pnl-neg'
+                                : 'pnl-flat'
+                          }`}
+                        >
+                          {privacyMode
+                            ? '••••'
+                            : formatSignedMoney(filteredPnL.totalProfit, currency)}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <div className="pnl-summary-label">
-                      {t('assets.pnlCurrent')}
-                    </div>
-                    <div className="pnl-summary-value tabular">
-                      {formatMoney(filteredPnL.totalCurrent, currency, {
-                        masked: privacyMode,
-                      })}
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
             )}
 

@@ -10,7 +10,7 @@ import {
   formatNumericDate,
   formatSignedMoney,
   formatSignedPercent,
-  getAssetAvgBuyPrice,
+  getAssetCostBasis,
   getAssetNativeValue,
   getAssetPnL,
   makeId,
@@ -190,7 +190,8 @@ export function AssetModal({
     asset?.category === 'cash' ||
     asset?.category === 'debt';
 
-  const avgBuyPrice = useMemo(() => getAssetAvgBuyPrice(asset), [asset]);
+  const costBasisInfo = useMemo(() => getAssetCostBasis(asset), [asset]);
+  const avgBuyPrice = costBasisInfo?.avgBuyPrice ?? null;
   const historyPnL = useMemo(() => getAssetPnL(asset), [asset]);
 
   if (!open) return null;
@@ -1004,6 +1005,52 @@ export function AssetModal({
                   </div>
                 </div>
               )}
+              {costBasisInfo?.hasRealized && (
+                <div className="history-summary-row history-summary-divider">
+                  <div>
+                    <div className="history-summary-label">
+                      {t('assetHistory.realizedPnl')}
+                    </div>
+                    <div
+                      className={`tabular ${
+                        costBasisInfo.realizedProfit > 0.005
+                          ? 'pnl-pos'
+                          : costBasisInfo.realizedProfit < -0.005
+                            ? 'pnl-neg'
+                            : 'pnl-flat'
+                      }`}
+                      style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
+                    >
+                      {formatSignedMoney(
+                        costBasisInfo.realizedProfit,
+                        asset.currency || 'VND'
+                      )}
+                    </div>
+                  </div>
+                  {historyPnL && (
+                    <div style={{ textAlign: 'right' }}>
+                      <div className="history-summary-label">
+                        {t('assetHistory.totalPnl')}
+                      </div>
+                      <div
+                        className={`tabular ${
+                          historyPnL.totalProfit > 0.005
+                            ? 'pnl-pos'
+                            : historyPnL.totalProfit < -0.005
+                              ? 'pnl-neg'
+                              : 'pnl-flat'
+                        }`}
+                        style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
+                      >
+                        {formatSignedMoney(
+                          historyPnL.totalProfit,
+                          asset.currency || 'VND'
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <HistorySparkline chronoEntries={chronoEntries} />
@@ -1076,7 +1123,10 @@ export function AssetModal({
               {!assetIsBalanceMode && (
                 <div className="field">
                   <label htmlFor="hist-price">
-                    {t('assetHistory.unitPriceLabel')} ({asset.currency || 'VND'})
+                    {entryType === 'remove'
+                      ? t('assetHistory.unitPriceSellLabel')
+                      : t('assetHistory.unitPriceLabel')}{' '}
+                    ({asset.currency || 'VND'})
                   </label>
                   <input
                     id="hist-price"
