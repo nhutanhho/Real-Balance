@@ -534,13 +534,13 @@ export default function App() {
       const pct = !isNew && prevNum > 0 ? (diff / prevNum) * 100 : null;
 
       priceChanges.push({
-        id: extra.id || asset.id,
+        id: extra.id || asset?.id || `${extra.kind || 'asset'}-${priceChanges.length}`,
         kind: extra.kind || 'asset',
-        category: extra.category || asset.category,
-        name: extra.name || asset.name || asset.symbol || '',
-        symbol: extra.symbol ?? asset.symbol ?? '',
-        institution: extra.institution ?? asset.institution ?? '',
-        unit: extra.unit ?? asset.unit,
+        category: extra.category || asset?.category,
+        name: extra.name || asset?.name || asset?.symbol || '',
+        symbol: extra.symbol ?? asset?.symbol ?? '',
+        institution: extra.institution ?? asset?.institution ?? '',
+        unit: extra.unit ?? asset?.unit,
         currency: itemCurrency,
         oldPrice: isNew ? null : prevNum,
         newPrice: nextNum,
