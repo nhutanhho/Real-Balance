@@ -472,11 +472,51 @@ export function computeGoldUnitPrice(
 }
 
 export async function fetchLiveGoldPrices() {
-  const res = await fetch('https://www.vang.today/api/prices');
-  if (!res.ok) throw new Error('Gold price request failed');
-  const json = await res.json();
-  if (!json?.success || !json?.prices || typeof json.prices !== 'object') {
-    throw new Error('Invalid gold price data');
+  const [vangResult, pnjResult] = await Promise.allSettled([
+    fetch('https://www.vang.today/api/prices').then(async (res) => {
+      if (!res.ok) throw new Error('Gold price request failed');
+      const json = await res.json();
+      if (!json?.success || !json?.prices || typeof json.prices !== 'object') {
+        throw new Error('Invalid gold price data');
+      }
+      return json.prices;
+    }),
+    fetch('https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price?zone=00').then(
+      async (res) => {
+        if (!res.ok) throw new Error('PNJ gold price request failed');
+        const json = await res.json();
+        if (!Array.isArray(json?.data)) {
+          throw new Error('Invalid PNJ gold price data');
+        }
+        return json.data;
+      }
+    ),
+  ]);
+
+  const prices =
+    vangResult.status === 'fulfilled' ? { ...vangResult.value } : {};
+
+  if (pnjResult.status === 'fulfilled') {
+    const n24k = pnjResult.value.find((item) => item?.masp === 'N24K');
+    const buy = Number(n24k?.giamua);
+    const sell = Number(n24k?.giaban);
+    if (Number.isFinite(buy) && buy > 0) {
+      // PNJ API quotes in 1,000 VND/chỉ; convert to VND/lượng (x 10,000)
+      prices.PQHN24NTT = {
+        name: n24k.tensp || 'PNJ 24K',
+        buy: buy * 10000,
+        sell: Number.isFinite(sell) && sell > 0 ? sell * 10000 : buy * 10000,
+        change_buy: 0,
+        change_sell: 0,
+        currency: 'VND',
+      };
+    }
   }
-  return json.prices;
+
+  if (Object.keys(prices).length === 0) {
+    throw new Error('Gold price request failed');
+  }
+
+  return prices;
 }
+
