@@ -235,8 +235,11 @@ export function PriceUpdateModal({ open, report, t, onClose }) {
               metaParts.push(item.symbol.toUpperCase());
             }
             if (item.institution) metaParts.push(item.institution);
-            if (item.category === 'gold' && item.unit) {
-              metaParts.push(`/${formatGoldUnit(item.unit)}`);
+            if (item.category === 'gold') {
+              metaParts.push(t('priceUpdate.goldBuyTag'));
+              if (item.unit) {
+                metaParts.push(`/${formatGoldUnit(item.unit)}`);
+              }
             }
             const metaText = metaParts.join(' • ');
 

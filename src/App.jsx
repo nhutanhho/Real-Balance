@@ -696,7 +696,10 @@ export default function App() {
               nextRate
             );
             if (typeof newPrice === 'number' && newPrice > 0) {
-              recordPriceChange(a, a.unitPrice, newPrice);
+              recordPriceChange(a, a.unitPrice, newPrice, {
+                symbol: a.symbol || code,
+                institution: a.institution || '',
+              });
               return {
                 ...a,
                 unitPrice: newPrice,

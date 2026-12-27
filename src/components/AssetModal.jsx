@@ -24,6 +24,7 @@ import {
   sanitizeDecimalInput,
   todayDateKey,
 } from '../lib/format';
+import { resolveGoldPriceType } from '../lib/storage';
 import { CategoryIcon } from './CategoryIcon';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -957,6 +958,31 @@ export function AssetModal({
                     ))}
                     <option value="manual">{t('modal.goldTypeManual')}</option>
                   </select>
+                  {goldType !== 'manual' && (() => {
+                    const isEn =
+                      typeof document !== 'undefined' &&
+                      document.documentElement.lang === 'en';
+                    const detectedCode = resolveGoldPriceType({
+                      category: 'gold',
+                      name,
+                      symbol,
+                      institution,
+                      goldType,
+                    });
+                    const detectedItem = GOLD_PRICE_TYPES.find(
+                      (item) => item.id === detectedCode
+                    );
+                    const sourceLabel = detectedItem
+                      ? `${isEn ? detectedItem.labelEn : detectedItem.label} (${detectedItem.id})`
+                      : detectedCode;
+                    return (
+                      <div className="field-preview-hint">
+                        {!goldType && sourceLabel
+                          ? t('modal.goldBuyAutoHint', { source: sourceLabel })
+                          : t('modal.goldBuyHint')}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </>

@@ -388,12 +388,17 @@ export function resolveGoldPriceType(asset) {
   if (sym && VALID_GOLD_TYPE_CODES.has(sym)) return sym;
 
   const text = `${asset.name || ''} ${asset.institution || ''}`.toLowerCase();
+  const isBar =
+    text.includes('miếng') ||
+    text.includes('mieng') ||
+    text.includes('bar');
   const isRing =
-    text.includes('nhẫn') ||
-    text.includes('nhan') ||
-    text.includes('ring') ||
-    text.includes('24k') ||
-    text.includes('9999');
+    !isBar &&
+    (text.includes('nhẫn') ||
+      text.includes('nhan') ||
+      text.includes('ring') ||
+      text.includes('24k') ||
+      text.includes('9999'));
 
   if (
     text.includes('xau') ||
@@ -411,8 +416,7 @@ export function resolveGoldPriceType(asset) {
     return text.includes('sjc') && !isRing ? 'BTSJC' : 'BT9999NTT';
   }
   if (text.includes('pnj')) {
-    return text.includes('miếng') ||
-      text.includes('mieng') ||
+    return isBar ||
       text.includes('sjc') ||
       text.includes('hà nội') ||
       text.includes('ha noi')
@@ -442,7 +446,8 @@ export function computeGoldUnitPrice(
   usdToVnd = DEFAULT_USD_TO_VND
 ) {
   if (!quote) return null;
-  const rawPrice = Number(quote.buy) > 0 ? Number(quote.buy) : Number(quote.sell);
+  // Always use the dealer buy-back (bid) price for realistic liquidation value
+  const rawPrice = Number(quote.buy);
   if (!Number.isFinite(rawPrice) || rawPrice <= 0) return null;
 
   const rate = Number(usdToVnd) > 0 ? Number(usdToVnd) : DEFAULT_USD_TO_VND;
