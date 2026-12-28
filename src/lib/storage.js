@@ -180,6 +180,8 @@ export function buildDemoState() {
       lastRatesUpdatedAt: null,
       okxProxyUrl: '',
       okxProxyToken: '',
+      goldPriceProxyUrl: '',
+      goldPriceProxyToken: '',
       okxLastSyncedAt: null,
       autoWeeklySnapshot: true,
       lastAutoSnapshotWeek: null,
@@ -203,6 +205,8 @@ export function buildEmptyState(currentSettings = {}) {
       lastRatesUpdatedAt: currentSettings.lastRatesUpdatedAt || null,
       okxProxyUrl: currentSettings.okxProxyUrl || '',
       okxProxyToken: currentSettings.okxProxyToken || '',
+      goldPriceProxyUrl: currentSettings.goldPriceProxyUrl || '',
+      goldPriceProxyToken: currentSettings.goldPriceProxyToken || '',
       okxLastSyncedAt: currentSettings.okxLastSyncedAt || null,
       autoWeeklySnapshot:
         currentSettings.autoWeeklySnapshot !== undefined
@@ -236,6 +240,8 @@ export function loadState() {
         lastRatesUpdatedAt: null,
         okxProxyUrl: '',
         okxProxyToken: '',
+        goldPriceProxyUrl: '',
+        goldPriceProxyToken: '',
         okxLastSyncedAt: null,
         autoWeeklySnapshot: true,
         lastAutoSnapshotWeek: null,
@@ -531,7 +537,18 @@ export function parseKimMaiGoldQuote(html) {
   throw new Error('Kim Mai gold price row was not found');
 }
 
-export async function fetchLiveGoldPrices() {
+export async function fetchLiveGoldPrices({
+  proxyUrl = '',
+  proxyToken = '',
+} = {}) {
+  const goldProxyBase = String(proxyUrl)
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/okx\/balances$/i, '');
+  const goldHeaders = {};
+  const cleanToken = String(proxyToken).trim();
+  if (cleanToken) goldHeaders.Authorization = `Bearer ${cleanToken}`;
+
   const [vangResult, pnjResult, kimMaiResult] = await Promise.allSettled([
     fetch('https://www.vang.today/api/prices').then(async (res) => {
       if (!res.ok) throw new Error('Gold price request failed');
@@ -551,11 +568,23 @@ export async function fetchLiveGoldPrices() {
         return json.data;
       }
     ),
-    fetch('https://dantocphattrien.vietnamnet.vn/gia-vang/gia-vang-9999')
-      .then(async (res) => {
-        if (!res.ok) throw new Error('Kim Mai gold price request failed');
-        return parseKimMaiGoldQuote(await res.text());
-      }),
+    goldProxyBase
+      ? fetch(`${goldProxyBase}/gold/kim-mai`, { headers: goldHeaders }).then(
+          async (res) => {
+            const payload = await res.json().catch(() => null);
+            if (!res.ok || !payload?.quote) {
+              throw new Error(
+                payload?.error || 'Kim Mai gold proxy request failed'
+              );
+            }
+            return payload.quote;
+          }
+        )
+      : fetch('https://dantocphattrien.vietnamnet.vn/gia-vang/gia-vang-9999')
+          .then(async (res) => {
+            if (!res.ok) throw new Error('Kim Mai gold price request failed');
+            return parseKimMaiGoldQuote(await res.text());
+          }),
   ]);
 
   const prices =

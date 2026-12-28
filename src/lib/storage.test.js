@@ -79,3 +79,46 @@ test('includes the Kim Mai quote in live gold price results', async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test('fetches Kim Mai prices through the configured Worker proxy', async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedUrls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requestedUrls.push({ url, options });
+    if (url.includes('vang.today')) {
+      return {
+        ok: true,
+        json: async () => ({ success: true, prices: {} }),
+      };
+    }
+    if (url.includes('edge-api.pnj.io')) {
+      return { ok: true, json: async () => ({ data: [] }) };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        quote: {
+          name: 'Kim Mai 999.9 phi SJC',
+          buy: 123000000,
+          sell: 125000000,
+          currency: 'VND',
+        },
+      }),
+    };
+  };
+
+  try {
+    const prices = await fetchLiveGoldPrices({
+      proxyUrl: 'https://gold-worker.example/okx/balances',
+      proxyToken: 'worker-token',
+    });
+    assert.equal(prices.KIMMAI9999.buy, 123000000);
+    const request = requestedUrls.find(({ url }) =>
+      url.includes('/gold/kim-mai')
+    );
+    assert.ok(request);
+    assert.equal(request.options.headers.Authorization, 'Bearer worker-token');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

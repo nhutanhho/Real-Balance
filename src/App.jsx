@@ -618,15 +618,27 @@ export default function App() {
       const hasAutoGold = assets.some(
         (a) => a.category === 'gold' && resolveGoldPriceType(a) !== null
       );
+      const hasKimMaiGold = assets.some(
+        (a) =>
+          a.category === 'gold' &&
+          resolveGoldPriceType(a) === 'KIMMAI9999'
+      );
 
       let goldMap = {};
       if (hasAutoGold) {
         try {
-          goldMap = await fetchLiveGoldPrices();
+          goldMap = await fetchLiveGoldPrices({
+            proxyUrl:
+              settings.goldPriceProxyUrl || settings.okxProxyUrl || '',
+            proxyToken:
+              settings.goldPriceProxyToken || settings.okxProxyToken || '',
+          });
         } catch {
           // Graceful fallback when offline or unreachable
         }
       }
+      const kimMaiQuoteMissing =
+        hasKimMaiGold && !goldMap.KIMMAI9999;
 
       const nowIso = new Date().toISOString();
 
@@ -770,7 +782,10 @@ export default function App() {
           updatedAt: nowIso,
           items: priceChanges,
         });
-      } else {
+      }
+      if (kimMaiQuoteMissing) {
+        showToast(t('toast.goldKimMaiUnavailable'));
+      } else if (priceChanges.length === 0) {
         showToast(t('toast.upToDate'));
       }
     } catch {
@@ -1998,6 +2013,55 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                </div>
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">{t('settings.goldPriceProxyTitle')}</h2>
+              </div>
+              <div className="settings-group">
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-label">
+                      {t('settings.goldPriceProxyUrl')}
+                    </div>
+                    <div className="setting-desc">
+                      {t('settings.goldPriceProxyDesc')}
+                    </div>
+                  </div>
+                  <input
+                    className="input-inline"
+                    style={{ width: 'min(55%, 300px)' }}
+                    type="url"
+                    value={settings.goldPriceProxyUrl || ''}
+                    onChange={(e) =>
+                      updateSetting({ goldPriceProxyUrl: e.target.value })
+                    }
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    aria-label={t('settings.goldPriceProxyUrl')}
+                  />
+                </div>
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-label">
+                      {t('settings.goldPriceProxyToken')}
+                    </div>
+                  </div>
+                  <input
+                    className="input-inline"
+                    style={{ width: 'min(55%, 300px)' }}
+                    type="password"
+                    value={settings.goldPriceProxyToken || ''}
+                    onChange={(e) =>
+                      updateSetting({ goldPriceProxyToken: e.target.value })
+                    }
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    aria-label={t('settings.goldPriceProxyToken')}
+                  />
                 </div>
               </div>
             </section>
