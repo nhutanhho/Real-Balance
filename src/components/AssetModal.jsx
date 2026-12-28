@@ -119,6 +119,9 @@ export function AssetModal({
   const [unit, setUnit] = useState('chi');
   const [goldType, setGoldType] = useState('');
   const [maturityDate, setMaturityDate] = useState('');
+  const [debtType, setDebtType] = useState('other');
+  const [paymentDueDate, setPaymentDueDate] = useState('');
+  const [paymentAmount, setPaymentAmount] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
 
@@ -175,6 +178,11 @@ export function AssetModal({
       setUnit(asset.unit || 'chi');
       setGoldType(asset.goldType || '');
       setMaturityDate(asset.maturityDate || '');
+      setDebtType(getDebtType(asset));
+      setPaymentDueDate(asset.paymentDueDate || '');
+      setPaymentAmount(
+        asset.paymentAmount != null ? String(asset.paymentAmount) : ''
+      );
       setNote(asset.note || '');
     } else {
       const catMeta = CATEGORY_MAP[defaultCategory] || CATEGORY_MAP.bank;
@@ -189,6 +197,9 @@ export function AssetModal({
       setUnit('chi');
       setGoldType('');
       setMaturityDate('');
+      setDebtType('other');
+      setPaymentDueDate('');
+      setPaymentAmount('');
       setNote('');
     }
   }, [open, asset, defaultCategory]);
@@ -293,13 +304,17 @@ export function AssetModal({
 
   function handleSubmit(e) {
     e.preventDefault();
-    const trimmedName = name.trim();
+    const trimmedName =
+      category === 'debt' ? t(`debt.type.${debtType}`) : name.trim();
     if (!trimmedName) {
       setError(t('modal.errorName'));
       return;
     }
 
     const numBalance = parseDecimalInput(balance);
+    const numPaymentAmount = paymentAmount.trim()
+      ? parseDecimalInput(paymentAmount)
+      : null;
     const numQty = parseDecimalInput(quantity);
     const numPrice = parseDecimalInput(unitPrice);
 
@@ -368,9 +383,27 @@ export function AssetModal({
         }
       }
     }
+    if (
+      category === 'debt' &&
+      numPaymentAmount !== null &&
+      (Number.isNaN(numPaymentAmount) || numPaymentAmount < 0)
+    ) {
+      setError(t('modal.errorPaymentAmount'));
+      return;
+    }
 
     const base = asset ? { ...asset } : {};
     delete base.maturityDate;
+    delete base.paymentDueDate;
+    delete base.paymentAmount;
+    if (category !== 'debt') {
+      delete base.debtType;
+      delete base.lastPaymentNotificationDate;
+    } else if (debtType !== 'credit-card') {
+      delete base.lastPaymentNotificationDate;
+    } else if (asset?.paymentDueDate !== paymentDueDate) {
+      delete base.lastPaymentNotificationDate;
+    }
     if (isBalanceMode) {
       delete base.quantity;
       delete base.unitPrice;
@@ -391,6 +424,7 @@ export function AssetModal({
       id: asset?.id || makeId(),
       category,
       name: trimmedName,
+      ...(category === 'debt' ? { debtType } : {}),
       symbol: symbol.trim().toUpperCase(),
       institution: institution.trim(),
       currency,
@@ -404,6 +438,14 @@ export function AssetModal({
               : {}),
           }),
       ...(isSavings && maturityDate ? { maturityDate } : {}),
+      ...(category === 'debt' && debtType === 'credit-card'
+        ? {
+            ...(paymentDueDate ? { paymentDueDate } : {}),
+            ...(numPaymentAmount !== null
+              ? { paymentAmount: numPaymentAmount }
+              : {}),
+          }
+        : {}),
       note: note.trim(),
       history: nextHistory,
       updatedAt: nowIso,
@@ -639,6 +681,22 @@ export function AssetModal({
             ? 'modal.instPlaceholder.debt'
             : 'modal.instPlaceholder.default';
 
+  function getDebtType(targetAsset) {
+    const savedType = targetAsset?.debtType;
+    if (['credit-card', 'cash', 'other'].includes(savedType)) return savedType;
+    const legacyName = String(targetAsset?.name || '').toLowerCase().trim();
+    if (
+      legacyName.includes('credit card') ||
+      legacyName.includes('card') ||
+      legacyName.includes('thẻ tín dụng') ||
+      legacyName.includes('the tin dung')
+    ) {
+      return 'credit-card';
+    }
+    if (legacyName === 'cash' || legacyName === 'tiền mặt') return 'cash';
+    return 'other';
+  }
+
   const priceUnitLabel =
     category === 'gold'
       ? formatGoldUnit(unit)
@@ -755,6 +813,16 @@ export function AssetModal({
                     <option value={name}>{name}</option>
                   )}
               </select>
+            ) : category === 'debt' ? (
+              <select
+                id="asset-name"
+                value={debtType}
+                onChange={(e) => setDebtType(e.target.value)}
+              >
+                <option value="credit-card">{t('debt.type.creditCard')}</option>
+                <option value="cash">{t('debt.type.cash')}</option>
+                <option value="other">{t('debt.type.other')}</option>
+              </select>
             ) : (
               <input
                 id="asset-name"
@@ -845,6 +913,39 @@ export function AssetModal({
                     onChange={(e) => setMaturityDate(e.target.value)}
                   />
                 </div>
+              )}
+              {isDebt && debtType === 'credit-card' && (
+                <>
+                  <div className="field-row">
+                    <div className="field">
+                      <label htmlFor="asset-payment-due-date">
+                        {t('modal.paymentDueDate')}
+                      </label>
+                      <input
+                        id="asset-payment-due-date"
+                        type="date"
+                        value={paymentDueDate}
+                        onChange={(e) => setPaymentDueDate(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="asset-payment-amount">
+                        {t('modal.paymentAmount')}
+                      </label>
+                      <input
+                        id="asset-payment-amount"
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder="0"
+                        value={paymentAmount}
+                        onChange={(e) =>
+                          setPaymentAmount(sanitizeDecimalInput(e.target.value))
+                        }
+                      />
+                    </div>
+                  </div>
+                </>
               )}
             </>
           ) : (

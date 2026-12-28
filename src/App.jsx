@@ -36,9 +36,11 @@ import {
   getAssetNativeValue,
   getAssetPnL,
   getAssetValueInCurrency,
+  todayDateKey,
   getWeekKey,
   makeId,
 } from './lib/format';
+import { getDaysUntilDate, shouldNotifyCreditCardPayment } from './lib/reminders';
 import { createTranslator, LANGUAGES } from './lib/i18n';
 import {
   buildDemoState,
@@ -72,6 +74,22 @@ const TABS = [
   { id: 'settings', labelKey: 'tab.settings', icon: Settings },
 ];
 
+async function showPaymentNotification(title, body, assetId) {
+  const options = {
+    body,
+    tag: `credit-card-payment-${assetId}`,
+    renotify: false,
+  };
+  if ('serviceWorker' in navigator) {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (registration) {
+      await registration.showNotification(title, options);
+      return;
+    }
+  }
+  new Notification(title, options);
+}
+
 export default function App() {
   const [state, setState] = useState(() => loadState());
   const [activeTab, setActiveTab] = useState('overview');
@@ -94,9 +112,13 @@ export default function App() {
     return !initial.settings.pin;
   });
   const [pinDraft, setPinDraft] = useState('');
+  const [notificationPermission, setNotificationPermission] = useState(() =>
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+  );
 
   const fileInputRef = useRef(null);
   const toastTimerRef = useRef(null);
+  const notificationAttemptRef = useRef(new Set());
 
   const { assets, snapshots, wallets = [], settings } = state;
   const currency = settings.currency;
@@ -108,6 +130,52 @@ export default function App() {
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  useEffect(() => {
+    if (!unlocked || notificationPermission !== 'granted') return;
+
+    const todayKey = todayDateKey();
+    assets.forEach((asset) => {
+      const daysLeft = getDaysUntilDate(asset.paymentDueDate);
+      if (!shouldNotifyCreditCardPayment(asset, daysLeft, todayKey)) return;
+      if (notificationAttemptRef.current.has(asset.id)) return;
+
+      notificationAttemptRef.current.add(asset.id);
+      showPaymentNotification(
+        t('paymentDue.notificationTitle'),
+        t('paymentDue.notificationBody'),
+        asset.id
+      )
+        .then(() => {
+          setState((prev) => {
+            const currentAsset = prev.assets.find((item) => item.id === asset.id);
+            const currentDaysLeft = getDaysUntilDate(currentAsset?.paymentDueDate);
+            if (
+              !currentAsset ||
+              !shouldNotifyCreditCardPayment(
+                currentAsset,
+                currentDaysLeft,
+                todayKey
+              )
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              assets: prev.assets.map((item) =>
+                item.id === asset.id
+                  ? { ...item, lastPaymentNotificationDate: todayKey }
+                  : item
+              ),
+            };
+          });
+        })
+        .catch(() => {
+          notificationAttemptRef.current.delete(asset.id);
+          showToast(t('paymentDue.notificationFailed'));
+        });
+    });
+  }, [assets, notificationPermission, unlocked, t]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -275,25 +343,20 @@ export default function App() {
   }, [latestSnapshot, totalDisplay, currency, usdToVnd]);
 
   const maturingSavings = useMemo(() => {
-    const today = new Date();
-    const todayStart = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate()
-    ).getTime();
-
     return assets
-      .filter((a) => a.category === 'bank' && a.maturityDate)
       .map((asset) => {
-        const parts = String(asset.maturityDate).split('-').map(Number);
-        if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
-          return null;
-        }
-        const dueTime = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
-        const daysLeft = Math.round((dueTime - todayStart) / 86400000);
-        return { asset, daysLeft };
+        const isSavings = asset.category === 'bank' && asset.maturityDate;
+        const isCardPayment =
+          asset.category === 'debt' &&
+          asset.debtType === 'credit-card' &&
+          asset.paymentDueDate;
+        if (!isSavings && !isCardPayment) return null;
+        const dueDate = isSavings ? asset.maturityDate : asset.paymentDueDate;
+        const daysLeft = getDaysUntilDate(dueDate);
+        if (daysLeft === null || daysLeft > 14) return null;
+        return { asset, dueDate, daysLeft, isCardPayment };
       })
-      .filter((item) => item && item.daysLeft <= 14)
+      .filter(Boolean)
       .sort((a, b) => a.daysLeft - b.daysLeft);
   }, [assets]);
 
@@ -434,6 +497,37 @@ export default function App() {
   }
 
   function handleSaveAsset(saved) {
+    if (
+      saved.category === 'debt' &&
+      saved.debtType === 'credit-card' &&
+      saved.paymentDueDate &&
+      typeof Notification !== 'undefined'
+    ) {
+      if (Notification.permission === 'default') {
+        try {
+          Notification.requestPermission()
+            .then((permission) => {
+              setNotificationPermission(permission);
+              if (permission === 'denied') {
+                showToast(t('paymentDue.permissionDenied'));
+              }
+            })
+            .catch(() => {
+              setNotificationPermission(Notification.permission);
+              showToast(t('paymentDue.notificationFailed'));
+            });
+        } catch {
+          setNotificationPermission(Notification.permission);
+          showToast(t('paymentDue.notificationFailed'));
+        }
+      } else {
+        setNotificationPermission(Notification.permission);
+        if (Notification.permission === 'denied') {
+          showToast(t('paymentDue.permissionDenied'));
+        }
+      }
+    }
+
     setState((prev) => {
       const exists = prev.assets.some((a) => a.id === saved.id);
       const nextAssets = exists
@@ -1094,9 +1188,20 @@ export default function App() {
                   <Clock size={14} />
                   <span>{t('maturity.title')}</span>
                 </div>
-                {maturingSavings.map(({ asset, daysLeft }) => {
-                  const statusText =
-                    daysLeft === 0
+                {maturingSavings.map(({ asset, dueDate, daysLeft, isCardPayment }) => {
+                  const statusText = isCardPayment
+                    ? daysLeft === 0
+                      ? t('paymentDue.today')
+                      : daysLeft === 1
+                        ? t('paymentDue.inOneDay')
+                        : daysLeft > 1
+                          ? t('paymentDue.inDays', { days: daysLeft })
+                          : daysLeft === -1
+                            ? t('paymentDue.overdueOne')
+                            : t('paymentDue.overdue', {
+                                days: Math.abs(daysLeft),
+                              })
+                    : daysLeft === 0
                       ? t('maturity.dueToday')
                       : daysLeft === 1
                         ? t('maturity.inOneDay')
@@ -1105,6 +1210,19 @@ export default function App() {
                           : daysLeft === -1
                             ? t('maturity.overdueOne')
                             : t('maturity.overdue', { days: Math.abs(daysLeft) });
+                  const reminderAmount = isCardPayment
+                    ? asset.paymentAmount == null
+                      ? null
+                      : convertCurrency(
+                          Number(asset.paymentAmount) || 0,
+                          asset.currency || 'VND',
+                          currency,
+                          usdToVnd
+                        )
+                    : getAssetValueInCurrency(asset, currency, usdToVnd);
+                  const reminderName = isCardPayment
+                    ? t('debt.type.creditCard')
+                    : asset.name;
                   return (
                     <button
                       key={asset.id}
@@ -1115,25 +1233,23 @@ export default function App() {
                       <div>
                         <div className="maturity-alert-item-title">
                           {asset.institution
-                            ? `${asset.institution} · ${asset.name}`
-                            : asset.name}
+                            ? `${asset.institution} · ${reminderName}`
+                            : reminderName}
                         </div>
                         <div
                           className={`maturity-alert-item-sub ${
                             daysLeft < 0 ? 'maturity-alert-overdue' : ''
                           }`}
                         >
-                          {statusText} · {formatFullDate(asset.maturityDate, language)}
+                          {statusText} · {formatFullDate(dueDate, language)}
                         </div>
                       </div>
                       <div className="maturity-alert-item-right tabular">
-                        <span>
-                          {formatMoney(
-                            getAssetValueInCurrency(asset, currency, usdToVnd),
-                            currency,
-                            { masked: privacyMode }
-                          )}
-                        </span>
+                        <span>{reminderAmount === null ? '—' : formatMoney(
+                          reminderAmount,
+                          currency,
+                          { masked: privacyMode }
+                        )}</span>
                         <ChevronRight size={15} color="var(--text-muted)" />
                       </div>
                     </button>
@@ -1697,6 +1813,38 @@ export default function App() {
                                       days: Math.abs(maturityDaysLeft),
                                     })
                                   : '';
+                      const paymentDaysLeft =
+                        isDebt &&
+                        item.debtType === 'credit-card' &&
+                        item.paymentDueDate
+                          ? getDaysUntilDate(item.paymentDueDate)
+                          : null;
+                      const isPaymentOverdue =
+                        paymentDaysLeft !== null && paymentDaysLeft < 0;
+                      const paymentStatusText =
+                        paymentDaysLeft === 0
+                          ? t('paymentDue.today')
+                          : paymentDaysLeft === 1
+                            ? t('paymentDue.inOneDay')
+                            : paymentDaysLeft > 1 && paymentDaysLeft <= 14
+                              ? t('paymentDue.inDays', {
+                                  days: paymentDaysLeft,
+                                })
+                              : paymentDaysLeft === -1
+                                ? t('paymentDue.overdueOne')
+                                : isPaymentOverdue
+                                  ? t('paymentDue.overdue', {
+                                      days: Math.abs(paymentDaysLeft),
+                                    })
+                                  : '';
+                      const debtTypeLabel =
+                        item.debtType === 'credit-card'
+                          ? t('debt.type.creditCard')
+                          : item.debtType === 'cash'
+                            ? t('debt.type.cash')
+                            : item.debtType === 'other'
+                              ? t('debt.type.other')
+                              : item.name;
 
                       return (
                         <button
@@ -1714,7 +1862,9 @@ export default function App() {
                           <div className="asset-card-left">
                             <CategoryBadge category={item.category} />
                             <div className="asset-card-body">
-                              <div className="asset-name">{item.name}</div>
+                              <div className="asset-name">
+                                {isDebt ? debtTypeLabel : item.name}
+                              </div>
                               <div className="asset-detail">
                                 {detailParts.join(' • ') || t(`cat.${item.category}.label`)}
                               </div>
@@ -1733,6 +1883,36 @@ export default function App() {
                                   {maturityStatusText ? ` · ${maturityStatusText}` : ''}
                                 </div>
                               )}
+                              {isDebt &&
+                                item.debtType === 'credit-card' &&
+                                item.paymentDueDate && (
+                                  <div
+                                    className={`asset-detail${
+                                      isPaymentOverdue
+                                        ? ' asset-maturity-overdue'
+                                        : paymentDaysLeft <= 14
+                                          ? ' asset-maturity-soon'
+                                          : ''
+                                    }`}
+                                  >
+                                    {formatNumericDate(item.paymentDueDate)}
+                                    {paymentStatusText
+                                      ? ` · ${paymentStatusText}`
+                                      : ''}
+                                    {item.paymentAmount != null
+                                      ? ` · ${t('paymentDue.amount')}: ${formatMoney(
+                                          convertCurrency(
+                                            Number(item.paymentAmount) || 0,
+                                            item.currency || 'VND',
+                                            currency,
+                                            usdToVnd
+                                          ),
+                                          currency,
+                                          { masked: privacyMode }
+                                        )}`
+                                      : ''}
+                                  </div>
+                                )}
                             </div>
                           </div>
 
