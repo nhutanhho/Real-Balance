@@ -12,3 +12,4 @@ After completing any code change in this repository:
 3. Commit with a clear, concise commit message describing the change.
 4. Push to the current branch's remote (e.g. `git push`), unless the user explicitly asks not to commit/push or verification fails.
 5. Report the commit hash and pushed branch in the final response.
+6. After each push to `main`, verify that the `Deploy Real Balance to GitHub Pages` workflow ran for that commit and completed successfully. If the push did not start a run, trigger the workflow with `gh workflow run deploy.yml --ref main`; report any approval requirement or deployment failure instead of claiming the web app was updated.
