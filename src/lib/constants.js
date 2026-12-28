@@ -75,6 +75,7 @@ export const GOLD_GRAMS_PER_UNIT = {
 export const GOLD_PRICE_TYPES = [
   { id: 'SJL1L10', label: 'SJC 9999 (Vàng miếng)', labelEn: 'SJC 9999 (Bars)' },
   { id: 'SJ9999', label: 'SJC 9999 (Nhẫn)', labelEn: 'SJC 9999 (Rings)' },
+  { id: 'KIMMAI9999', label: 'Kim Mai 999.9 phi SJC', labelEn: 'Kim Mai 999.9 non-SJC' },
   { id: 'BT9999NTT', label: 'Bảo Tín 9999 (Nhẫn)', labelEn: 'Bao Tin 9999 (Rings)' },
   { id: 'BTSJC', label: 'Bảo Tín SJC', labelEn: 'Bao Tin SJC' },
   { id: 'PQHN24NTT', label: 'PNJ 24K (Nhẫn trơn)', labelEn: 'PNJ 24K (Rings)' },
