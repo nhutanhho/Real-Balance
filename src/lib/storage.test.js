@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseKimMaiGoldQuote, resolveGoldPriceType } from './storage.js';
+import {
+  fetchLiveGoldPrices,
+  parseKimMaiGoldQuote,
+  resolveGoldPriceType,
+} from './storage.js';
 
 test('resolves Kim Mai gold assets to the Kim Mai quote source', () => {
   assert.equal(
@@ -44,4 +48,34 @@ test('rejects a page without the requested Kim Mai gold row', () => {
     () => parseKimMaiGoldQuote('<table><tr><td>Vàng miếng SJC</td></tr></table>'),
     /row was not found/
   );
+});
+
+test('includes the Kim Mai quote in live gold price results', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (url.includes('vang.today')) {
+      return {
+        ok: true,
+        json: async () => ({ success: true, prices: {} }),
+      };
+    }
+    if (url.includes('edge-api.pnj.io')) {
+      return { ok: true, json: async () => ({ data: [] }) };
+    }
+    return {
+      ok: true,
+      text: async () => `
+        <tr><td>Vàng 999.9 phi SJC</td>
+        <td>12.300.000</td><td>12.500.000</td></tr>
+      `,
+    };
+  };
+
+  try {
+    const prices = await fetchLiveGoldPrices();
+    assert.equal(prices.KIMMAI9999.buy, 123000000);
+    assert.equal(prices.KIMMAI9999.sell, 125000000);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
