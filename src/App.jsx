@@ -627,12 +627,7 @@ export default function App() {
       let goldMap = {};
       if (hasAutoGold) {
         try {
-          goldMap = await fetchLiveGoldPrices({
-            proxyUrl:
-              settings.goldPriceProxyUrl || settings.okxProxyUrl || '',
-            proxyToken:
-              settings.goldPriceProxyToken || settings.okxProxyToken || '',
-          });
+          goldMap = await fetchLiveGoldPrices();
         } catch {
           // Graceful fallback when offline or unreachable
         }
@@ -709,6 +704,7 @@ export default function App() {
             );
             if (typeof newPrice === 'number' && newPrice > 0) {
               recordPriceChange(a, a.unitPrice, newPrice, {
+                name: quote.name || a.name,
                 symbol: a.symbol || code,
                 institution: a.institution || '',
               });
@@ -2013,55 +2009,6 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-                </div>
-              </div>
-            </section>
-
-            <section className="card">
-              <div className="card-header">
-                <h2 className="card-title">{t('settings.goldPriceProxyTitle')}</h2>
-              </div>
-              <div className="settings-group">
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-label">
-                      {t('settings.goldPriceProxyUrl')}
-                    </div>
-                    <div className="setting-desc">
-                      {t('settings.goldPriceProxyDesc')}
-                    </div>
-                  </div>
-                  <input
-                    className="input-inline"
-                    style={{ width: 'min(55%, 300px)' }}
-                    type="url"
-                    value={settings.goldPriceProxyUrl || ''}
-                    onChange={(e) =>
-                      updateSetting({ goldPriceProxyUrl: e.target.value })
-                    }
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    aria-label={t('settings.goldPriceProxyUrl')}
-                  />
-                </div>
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-label">
-                      {t('settings.goldPriceProxyToken')}
-                    </div>
-                  </div>
-                  <input
-                    className="input-inline"
-                    style={{ width: 'min(55%, 300px)' }}
-                    type="password"
-                    value={settings.goldPriceProxyToken || ''}
-                    onChange={(e) =>
-                      updateSetting({ goldPriceProxyToken: e.target.value })
-                    }
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    aria-label={t('settings.goldPriceProxyToken')}
-                  />
                 </div>
               </div>
             </section>
