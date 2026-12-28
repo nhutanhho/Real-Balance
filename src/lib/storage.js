@@ -474,7 +474,7 @@ export function computeGoldUnitPrice(
   return Math.round(vndPerUnit);
 }
 
-const KIM_MAI_PNJ_DISCOUNT_VND_PER_LUONG = 1000000;
+const KIM_MAI_PNJ_DISCOUNT_VND_PER_CHI = 1000000;
 
 export async function fetchLiveGoldPrices() {
   const [vangResult, pnjResult] = await Promise.allSettled([
@@ -518,13 +518,13 @@ export async function fetchLiveGoldPrices() {
         change_sell: 0,
         currency: 'VND',
       };
-      if (pnjBuyVndPerLuong > KIM_MAI_PNJ_DISCOUNT_VND_PER_LUONG) {
+      if (pnjBuyVndPerLuong > KIM_MAI_PNJ_DISCOUNT_VND_PER_CHI * 10) {
         prices.KIMMAI9999 = {
           name: 'Kim Mai 999.9 phi SJC (estimated from PNJ 24K)',
-          buy: pnjBuyVndPerLuong - KIM_MAI_PNJ_DISCOUNT_VND_PER_LUONG,
+          buy: pnjBuyVndPerLuong - KIM_MAI_PNJ_DISCOUNT_VND_PER_CHI * 10,
           sell: Math.max(
             1,
-            pnjSellVndPerLuong - KIM_MAI_PNJ_DISCOUNT_VND_PER_LUONG
+            pnjSellVndPerLuong - KIM_MAI_PNJ_DISCOUNT_VND_PER_CHI * 10
           ),
           change_buy: 0,
           change_sell: 0,

@@ -20,7 +20,7 @@ test('resolves Kim Mai gold assets to the Kim Mai quote source', () => {
   );
 });
 
-test('estimates Kim Mai prices from PNJ 999.9 by reducing one million VND per luong', async () => {
+test('estimates Kim Mai prices from PNJ 999.9 by reducing one million VND per chi', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
     if (url.includes('vang.today')) {
@@ -51,8 +51,8 @@ test('estimates Kim Mai prices from PNJ 999.9 by reducing one million VND per lu
     const prices = await fetchLiveGoldPrices();
     assert.equal(prices.PQHN24NTT.buy, 123000000);
     assert.equal(prices.PQHN24NTT.sell, 125000000);
-    assert.equal(prices.KIMMAI9999.buy, 122000000);
-    assert.equal(prices.KIMMAI9999.sell, 124000000);
+    assert.equal(prices.KIMMAI9999.buy, 113000000);
+    assert.equal(prices.KIMMAI9999.sell, 115000000);
     assert.match(prices.KIMMAI9999.name, /estimated from PNJ/);
   } finally {
     globalThis.fetch = originalFetch;
