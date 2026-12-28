@@ -6,8 +6,10 @@ export function NetWorthChart({
   currency,
   privacyMode,
   lang = 'en',
-  emptyText = 'Save a snapshot to start tracking your net worth trend over time.',
+  emptyText = 'Save a snapshot or record asset history to track your net worth trend.',
   todayLabel = 'Today',
+  estimatedLabel = 'Estimated',
+  historyNote = '',
 }) {
   const [hoverIdx, setHoverIdx] = useState(null);
 
@@ -76,8 +78,17 @@ export function NetWorthChart({
         <span className="tabular" style={{ fontSize: 16, fontWeight: 700 }}>
           {formatCompact(active.value, currency, { masked: privacyMode })}
         </span>
-        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          {active.label || formatShortDate(active.date, lang)}
+        <span
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 12,
+            color: 'var(--text-muted)',
+          }}
+        >
+          {active.isEstimated && <span>{estimatedLabel}</span>}
+          <span>{active.label || formatShortDate(active.date, lang)}</span>
         </span>
       </div>
 
@@ -175,6 +186,17 @@ export function NetWorthChart({
           </text>
         )}
       </svg>
+      {historyNote && points.some((point) => point.source === 'asset-history') && (
+        <p
+          style={{
+            margin: '6px 0 0',
+            fontSize: 11,
+            color: 'var(--text-muted)',
+          }}
+        >
+          {historyNote}
+        </p>
+      )}
     </div>
   );
 }

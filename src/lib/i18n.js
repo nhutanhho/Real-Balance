@@ -63,7 +63,9 @@ export const TRANSLATIONS = {
     'overview.trendTitle': 'Net Worth Trend',
     'overview.donutTotal': 'Total',
     'chart.today': 'Today',
-    'chart.empty': 'Save a snapshot to start tracking your net worth trend over time.',
+    'chart.empty': 'Save a snapshot or record asset history to track your net worth trend.',
+    'chart.estimated': 'Estimated',
+    'chart.historyNote': 'History points are reconstructed; assets without history keep their current value, and missing past prices use the current price.',
 
     // Assets
     'assets.searchPlaceholder': 'Search bank, stock, crypto, gold, debt…',
@@ -390,7 +392,9 @@ export const TRANSLATIONS = {
     'overview.trendTitle': 'Xu hướng tài sản',
     'overview.donutTotal': 'Tổng',
     'chart.today': 'Hôm nay',
-    'chart.empty': 'Lưu một mốc để bắt đầu theo dõi xu hướng tài sản theo thời gian.',
+    'chart.empty': 'Lưu mốc hoặc ghi lịch sử tài sản để theo dõi xu hướng tài sản.',
+    'chart.estimated': 'Ước tính',
+    'chart.historyNote': 'Mốc quá khứ được dựng từ lịch sử; tài sản không có lịch sử giữ giá trị hiện tại, giá cũ còn thiếu dùng giá hiện tại.',
 
     // Assets
     'assets.searchPlaceholder': 'Tìm ngân hàng, cổ phiếu, crypto, vàng, nợ…',

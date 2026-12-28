@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES } from './lib/constants';
 import {
+  buildHistoricalNetWorthPoints,
   convertCurrency,
   formatFullDate,
   formatGoldUnit,
@@ -301,15 +302,21 @@ export default function App() {
     const daysMap = { '1M': 30, '6M': 185, '1Y': 365, ALL: Infinity };
     const limitDays = daysMap[chartRange] ?? Infinity;
 
-    const filtered = sortedSnapshots.filter((s) => {
+    const historyPoints = buildHistoricalNetWorthPoints(assets, snapshots, usdToVnd);
+    const filtered = historyPoints.filter((point) => {
       if (limitDays === Infinity) return true;
-      return (now - new Date(s.date).getTime()) / (1000 * 60 * 60 * 24) <= limitDays;
+      return (
+        (now - new Date(point.date).getTime()) / (1000 * 60 * 60 * 24) <=
+        limitDays
+      );
     });
 
-    const pts = filtered.map((s) => ({
-      id: s.id,
-      date: s.date,
-      value: convertCurrency(s.totalVnd, 'VND', currency, usdToVnd),
+    const pts = filtered.map((point) => ({
+      id: point.id,
+      date: point.date,
+      value: convertCurrency(point.totalVnd, 'VND', currency, usdToVnd),
+      source: point.source,
+      isEstimated: point.isEstimated,
     }));
 
     if (assets.length > 0 || pts.length > 0) {
@@ -322,7 +329,15 @@ export default function App() {
       });
     }
     return pts;
-  }, [sortedSnapshots, chartRange, currency, usdToVnd, totalDisplay, assets.length, t]);
+  }, [
+    assets,
+    snapshots,
+    chartRange,
+    currency,
+    usdToVnd,
+    totalDisplay,
+    t,
+  ]);
 
   const filteredAssets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1329,6 +1344,8 @@ export default function App() {
                 lang={language}
                 emptyText={t('chart.empty')}
                 todayLabel={t('chart.today')}
+                estimatedLabel={t('chart.estimated')}
+                historyNote={t('chart.historyNote')}
               />
             </section>
           </div>
@@ -1810,6 +1827,8 @@ export default function App() {
                 lang={language}
                 emptyText={t('chart.empty')}
                 todayLabel={t('chart.today')}
+                estimatedLabel={t('chart.estimated')}
+                historyNote={t('chart.historyNote')}
               />
             </section>
 

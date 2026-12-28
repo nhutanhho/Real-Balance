@@ -45,6 +45,122 @@ function sortHistoryChrono(history = []) {
     .map(({ entry }) => entry);
 }
 
+function getHistoryDateKey(value) {
+  const text = String(value || '');
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+}
+
+export function buildHistoricalNetWorthPoints(
+  assets = [],
+  snapshots = [],
+  usdToVnd
+) {
+  const snapshotsByDate = new Map();
+  for (const snapshot of snapshots) {
+    const dateKey = getHistoryDateKey(snapshot.date);
+    const totalVnd = Number(snapshot.totalVnd);
+    if (!dateKey || !Number.isFinite(totalVnd)) continue;
+
+    const previous = snapshotsByDate.get(dateKey);
+    if (
+      !previous ||
+      new Date(snapshot.date).getTime() >= new Date(previous.date).getTime()
+    ) {
+      snapshotsByDate.set(dateKey, snapshot);
+    }
+  }
+
+  const histories = assets.map((asset) => ({
+    asset,
+    entries: sortHistoryChrono(asset.history).filter((entry) =>
+      getHistoryDateKey(entry.date)
+    ),
+  }));
+  const historyDates = histories.flatMap(({ entries }) =>
+    entries.map((entry) => getHistoryDateKey(entry.date))
+  );
+  const dates = [...new Set([...snapshotsByDate.keys(), ...historyDates])].sort();
+
+  return dates.map((dateKey) => {
+    const snapshot = snapshotsByDate.get(dateKey);
+    if (snapshot) {
+      return {
+        id: snapshot.id,
+        date: snapshot.date,
+        totalVnd: Number(snapshot.totalVnd),
+        source: 'snapshot',
+        isEstimated: false,
+      };
+    }
+
+    let isEstimated = false;
+    const totalVnd = histories.reduce((sum, { asset, entries }) => {
+      if (entries.length === 0) {
+        isEstimated = true;
+        const currentValue = getAssetValueInCurrency(asset, 'VND', usdToVnd);
+        return sum + (asset.category === 'debt' ? -currentValue : currentValue);
+      }
+
+      const currentAmount =
+        asset.category === 'bank' ||
+        asset.category === 'cash' ||
+        asset.category === 'debt'
+          ? Number(asset.balance) || 0
+          : Number(asset.quantity) || 0;
+      const laterDeltas = entries.reduce((delta, entry) => {
+        return getHistoryDateKey(entry.date) > dateKey
+          ? delta + (Number(entry.delta) || 0)
+          : delta;
+      }, 0);
+      const amountAtDate = roundAmount(currentAmount - laterDeltas);
+      let nativeValue = amountAtDate;
+
+      if (
+        asset.category !== 'bank' &&
+        asset.category !== 'cash' &&
+        asset.category !== 'debt'
+      ) {
+        let historicalPrice = null;
+        for (let i = entries.length - 1; i >= 0; i -= 1) {
+          const entry = entries[i];
+          const unitPrice = Number(entry.unitPrice);
+          if (
+            getHistoryDateKey(entry.date) <= dateKey &&
+            Number.isFinite(unitPrice) &&
+            unitPrice > 0
+          ) {
+            historicalPrice = unitPrice;
+            break;
+          }
+        }
+        if (historicalPrice === null) {
+          historicalPrice = Number(asset.unitPrice) || 0;
+          if (amountAtDate !== 0) isEstimated = true;
+        }
+        nativeValue = amountAtDate * historicalPrice;
+      }
+
+      const valueVnd = convertCurrency(
+        nativeValue,
+        asset.currency || 'VND',
+        'VND',
+        usdToVnd
+      );
+      return sum + (asset.category === 'debt' ? -valueVnd : valueVnd);
+    }, 0);
+
+    return {
+      id: `asset-history-${dateKey}`,
+      date: dateKey,
+      totalVnd,
+      source: 'asset-history',
+      isEstimated,
+    };
+  });
+}
+
 export function getAssetCostBasis(asset) {
   if (
     !asset ||
