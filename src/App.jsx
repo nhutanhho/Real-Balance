@@ -43,8 +43,8 @@ import {
 import { getDaysUntilDate, shouldNotifyCreditCardPayment } from './lib/reminders';
 import { mergeStockFeeDefaults } from './lib/stockFees';
 import {
-  applyTcbsStockDividendEvents,
-  fetchTcbsStockDividendEvents,
+  applyTcbsDividendEvents,
+  fetchTcbsDividendEvents,
 } from './lib/stockDividends';
 import { createTranslator, LANGUAGES } from './lib/i18n';
 import {
@@ -746,7 +746,7 @@ export default function App() {
       }
 
       if (vietnameseStockSymbols.length > 0) {
-        stockDividendSync = await fetchTcbsStockDividendEvents(
+        stockDividendSync = await fetchTcbsDividendEvents(
           vietnameseStockSymbols
         );
       }
@@ -868,7 +868,7 @@ export default function App() {
         return a;
       });
 
-      const dividendResult = applyTcbsStockDividendEvents(
+      const dividendResult = applyTcbsDividendEvents(
         nextAssets,
         stockDividendSync.eventsBySymbol,
         { today: todayDateKey(), createdAt: nowIso }

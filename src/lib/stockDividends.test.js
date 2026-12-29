@@ -1,34 +1,43 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  applyTcbsStockDividendEvents,
-  fetchTcbsStockDividendEvents,
-  parseTcbsStockDividendEvent,
+  applyTcbsDividendEvents,
+  fetchTcbsDividendEvents,
+  parseTcbsDividendEvent,
 } from './stockDividends.js';
 import { getAssetCostBasis } from './format.js';
 
-test('parses TCBS stock dividend ratios and rejects cash dividends and rights', () => {
-  const stockDividend = parseTcbsStockDividendEvent('FPT', {
+test('parses share and cash dividend details while rejecting rights issues', () => {
+  const stockDividend = parseTcbsDividendEvent('FPT', {
     eventCode: 'DIVIDEND_STOCK',
     eventName: 'Trả cổ tức bằng cổ phiếu',
     eventDesc: '<p>Tỷ lệ thực hiện: 100:20</p>',
     exRigthDate: '2025-03-10T00:00:00',
   });
-  const rightsIssue = parseTcbsStockDividendEvent('FPT', {
+  const rightsIssue = parseTcbsDividendEvent('FPT', {
     eventName: 'Quyền mua cổ phiếu',
     eventDesc: 'Tỷ lệ thực hiện: 100:20',
     exRigthDate: '2025-03-10',
   });
-  const cashDividend = parseTcbsStockDividendEvent('FPT', {
+  const cashDividend = parseTcbsDividendEvent('FPT', {
     eventName: 'Trả cổ tức bằng tiền',
-    eventDesc: 'Tỷ lệ thực hiện: 10%',
+    eventDesc: 'Mệnh giá 10.000 đồng/cổ phiếu; tỷ lệ thực hiện: 10%',
+    exRigthDate: '2025-03-10',
+  });
+  const unlabeledCashDividend = parseTcbsDividendEvent('VEA', {
+    eventName: 'VEA trả cổ tức',
+    eventDesc: 'Tỷ lệ thực hiện: 52.4%',
     exRigthDate: '2025-03-10',
   });
 
+  assert.equal(stockDividend.eventType, 'shares');
   assert.equal(stockDividend.distributionRatio, 0.2);
   assert.equal(stockDividend.eventDate, '2025-03-10');
   assert.equal(rightsIssue, null);
-  assert.equal(cashDividend, null);
+  assert.equal(cashDividend.eventType, 'cash');
+  assert.equal(cashDividend.cashPerShare, 1000);
+  assert.equal(unlabeledCashDividend.eventType, 'cash');
+  assert.equal(unlabeledCashDividend.cashPerShare, 5240);
 });
 
 test('records bonus shares based on holdings before the ex-right date only', () => {
@@ -44,13 +53,13 @@ test('records bonus shares based on holdings before the ex-right date only', () 
       { date: '2025-03-10', delta: 10 },
     ],
   };
-  const event = parseTcbsStockDividendEvent('FPT', {
+  const event = parseTcbsDividendEvent('FPT', {
     eventCode: 'DIVIDEND_STOCK',
     eventName: 'Trả cổ tức bằng cổ phiếu',
     eventDesc: 'Tỷ lệ thực hiện: 100:20',
     exRigthDate: '2025-03-10',
   });
-  const result = applyTcbsStockDividendEvents(
+  const result = applyTcbsDividendEvents(
     [asset],
     { FPT: [event] },
     { today: '2025-03-11', createdAt: '2025-03-11T10:00:00Z' }
@@ -73,7 +82,7 @@ test('includes an earlier dividend event when calculating later entitlements', (
     quantity: 100,
     history: [{ date: '2025-01-01', delta: 100, unitPrice: 50 }],
   };
-  const result = applyTcbsStockDividendEvents(
+  const result = applyTcbsDividendEvents(
     [asset],
     {
       FPT: [
@@ -81,12 +90,14 @@ test('includes an earlier dividend event when calculating later entitlements', (
           eventKey: 'tcbs:second',
           eventName: 'Second stock dividend',
           eventDate: '2025-03-01',
+          eventType: 'shares',
           distributionRatio: 0.1,
         },
         {
           eventKey: 'tcbs:first',
           eventName: 'First stock dividend',
           eventDate: '2025-02-01',
+          eventType: 'shares',
           distributionRatio: 0.1,
         },
       ],
@@ -108,6 +119,7 @@ test('does not apply events without prior holding history, or more than once', (
     eventKey: 'tcbs:test-event',
     eventName: 'Stock dividend',
     eventDate: '2025-03-10',
+    eventType: 'shares',
     distributionRatio: 0.2,
   };
   const noPriorHolding = {
@@ -118,7 +130,7 @@ test('does not apply events without prior holding history, or more than once', (
     history: [{ date: '2025-03-10', delta: 10 }],
   };
 
-  const skipped = applyTcbsStockDividendEvents(
+  const skipped = applyTcbsDividendEvents(
     [noPriorHolding],
     { FPT: [event] },
     { today: '2025-03-11' }
@@ -131,12 +143,12 @@ test('does not apply events without prior holding history, or more than once', (
     quantity: 10,
     history: [{ date: '2025-03-09', delta: 10 }],
   };
-  const applied = applyTcbsStockDividendEvents(
+  const applied = applyTcbsDividendEvents(
     [heldBeforeDate],
     { FPT: [event] },
     { today: '2025-03-11' }
   );
-  const repeated = applyTcbsStockDividendEvents(
+  const repeated = applyTcbsDividendEvents(
     applied.assets,
     { FPT: [event] },
     { today: '2025-03-11' }
@@ -159,15 +171,16 @@ test('ignores events before their ex-right date and fractional share entitlement
     eventKey: 'tcbs:future-event',
     eventName: 'Stock dividend',
     eventDate: '2025-03-10',
+    eventType: 'shares',
     distributionRatio: 0.1,
   };
 
-  const beforeDate = applyTcbsStockDividendEvents(
+  const beforeDate = applyTcbsDividendEvents(
     [asset],
     { FPT: [event] },
     { today: '2025-03-09' }
   );
-  const fractional = applyTcbsStockDividendEvents(
+  const fractional = applyTcbsDividendEvents(
     [asset],
     { FPT: [event] },
     { today: '2025-03-10' }
@@ -177,6 +190,39 @@ test('ignores events before their ex-right date and fractional share entitlement
   assert.equal(beforeDate.assets[0], asset);
   assert.equal(fractional.addedCount, 0);
   assert.equal(fractional.assets[0], asset);
+});
+
+test('deducts TCBS cash dividends from cost basis using pre-ex-right holdings', () => {
+  const asset = {
+    category: 'stocks',
+    symbol: 'VEA',
+    currency: 'VND',
+    quantity: 100,
+    history: [{ date: '2026-08-27', delta: 100, unitPrice: 35300 }],
+  };
+  const event = parseTcbsDividendEvent('VEA', {
+    eventCode: 'DIVIDEND_CASH',
+    eventName: 'Trả cổ tức bằng tiền',
+    eventDesc: 'Tỷ lệ thực hiện: 52.4% (5.240 đồng/cổ phiếu)',
+    exRigthDate: '2026-11-13',
+  });
+  const result = applyTcbsDividendEvents(
+    [asset],
+    { VEA: [event] },
+    { today: '2026-11-14', createdAt: '2026-11-14T10:00:00Z' }
+  );
+
+  const updatedAsset = result.assets[0];
+  const dividendEntry = updatedAsset.history.at(-1);
+  assert.equal(event.cashPerShare, 5240);
+  assert.equal(result.addedCount, 1);
+  assert.equal(updatedAsset.quantity, 100);
+  assert.equal(dividendEntry.type, 'stock-dividend-cash');
+  assert.equal(dividendEntry.date, '2026-11-13');
+  assert.equal(dividendEntry.eligibleShares, 100);
+  assert.equal(dividendEntry.cashDividendAmount, 524000);
+  assert.equal(dividendEntry.cashDividendRatePercent, 52.4);
+  assert.equal(getAssetCostBasis(updatedAsset).poolCost, 3006000);
 });
 
 test('fetches TCBS corporate events by normalized ticker', async () => {
@@ -200,7 +246,7 @@ test('fetches TCBS corporate events by normalized ticker', async () => {
   };
 
   try {
-    const result = await fetchTcbsStockDividendEvents([' fpt ', 'FPT']);
+    const result = await fetchTcbsDividendEvents([' fpt ', 'FPT']);
     assert.deepEqual(requested, [
       'https://apipubaws.tcbs.com.vn/tcanalysis/v1/ticker/FPT/events-news?page=0&size=100',
     ]);

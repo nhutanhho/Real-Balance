@@ -23,6 +23,15 @@ function toDateKey(value) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
 }
 
+function parsePercentage(text) {
+  const match = text.match(
+    /(?:ty le[^.]{0,40}?|phan phoi[^.]{0,30}?)(\d+(?:[.,]\d+)?)\s*%/
+  );
+  if (!match) return null;
+  const percentage = Number(match[1].replace(',', '.'));
+  return percentage > 0 ? percentage : null;
+}
+
 function parseDistributionRatio(text) {
   const explicitShareRatio = text.match(
     /(?:so huu|nam giu|sở hữu|nắm giữ)?\s*(\d+(?:[.,]\d+)?)\s*(?:co phieu|cp)[^.]{0,100}?(?:nhan|duoc nhan|duoc phan phoi|nhan them)\s*(\d+(?:[.,]\d+)?)\s*(?:co phieu|cp)/
@@ -33,13 +42,8 @@ function parseDistributionRatio(text) {
     if (held > 0 && received > 0) return received / held;
   }
 
-  const percent = text.match(
-    /(?:ty le[^.]{0,40}?|phan phoi[^.]{0,30}?)(\d+(?:[.,]\d+)?)\s*%/
-  );
-  if (percent) {
-    const ratio = Number(percent[1].replace(',', '.')) / 100;
-    if (ratio > 0) return ratio;
-  }
+  const percentage = parsePercentage(text);
+  if (percentage !== null) return percentage / 100;
 
   const ratio = text.match(
     /(?:ty le[^.]{0,40}?)(\d+(?:[.,]\d+)?)\s*[:/]\s*(\d+(?:[.,]\d+)?)/
@@ -52,6 +56,33 @@ function parseDistributionRatio(text) {
   return Math.min(first, second) / Math.max(first, second);
 }
 
+function parseCashPerShare(text) {
+  const amountMatches = [
+    ...text.matchAll(
+      /(\d[\d.,]*)\s*(?:dong|vnd)\s*(?:\/|moi)\s*(?:co phieu|cp)/g
+    ),
+  ];
+  const directAmount = amountMatches.reverse().find((match) => {
+    const prefix = text.slice(Math.max(0, match.index - 80), match.index);
+    return (
+      /co tuc|chi tra|muc chi tra|tien mat|nhan/.test(prefix) &&
+      !/menh gia[^.;,]*$/.test(prefix)
+    );
+  });
+  if (directAmount) {
+    const amount = Number(directAmount[1].replace(/[.,]/g, ''));
+    if (amount > 0) return amount;
+  }
+
+  const percentMatch = text.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  const percentage =
+    parsePercentage(text) ??
+    (percentMatch ? Number(percentMatch[1].replace(',', '.')) : null);
+  return percentage !== null && Number.isFinite(percentage) && percentage > 0
+    ? (percentage / 100) * 10000
+    : null;
+}
+
 function hashText(value) {
   let hash = 2166136261;
   for (const char of value) {
@@ -61,7 +92,7 @@ function hashText(value) {
   return (hash >>> 0).toString(36);
 }
 
-export function parseTcbsStockDividendEvent(symbol, row) {
+export function parseTcbsDividendEvent(symbol, row) {
   if (!row || typeof row !== 'object') return null;
 
   const eventName = String(row.eventName || row.title || '').trim();
@@ -71,12 +102,43 @@ export function parseTcbsStockDividendEvent(symbol, row) {
     /co tuc bang co phieu|co tuc co phieu|co phieu thuong|thuong co phieu|phat hanh co phieu de tang von co phan tu nguon von chu so huu/.test(
       eventText
     ) && !/quyen mua/.test(eventText);
-  if (!isShareDistribution) return null;
+  const isCashDistribution =
+    /co tuc bang tien|co tuc tien mat|chi tra co tuc bang tien/.test(
+      eventText
+    );
+  const mentionsDividend = /co tuc|dividend/.test(eventText);
+  const hasExplicitCashAmount =
+    /(\d[\d.,]*)\s*(?:dong|vnd)\s*(?:\/|moi)\s*(?:co phieu|cp)/.test(
+      eventText
+    );
+  const inferredCashDistribution =
+    mentionsDividend &&
+    !isShareDistribution &&
+    (parsePercentage(eventText) !== null || hasExplicitCashAmount);
+  if (!mentionsDividend && !isShareDistribution && !isCashDistribution) {
+    return null;
+  }
 
   const eventDate = toDateKey(
     row.exRigthDate || row.exRightDate || row.exRightDateKey
   );
-  const distributionRatio = parseDistributionRatio(eventText);
+  const eventType =
+    isCashDistribution && isShareDistribution
+      ? 'unsupported'
+      : isCashDistribution || inferredCashDistribution
+      ? 'cash'
+      : isShareDistribution
+        ? 'shares'
+        : 'unsupported';
+  const distributionRatio =
+    eventType === 'shares' ? parseDistributionRatio(eventText) : null;
+  const cashPerShare =
+    eventType === 'cash' ? parseCashPerShare(eventText) : null;
+  const cashDividendRatePercent =
+    eventType === 'cash'
+      ? (parsePercentage(eventText) ??
+        (cashPerShare === null ? null : (cashPerShare / 10000) * 100))
+      : null;
   const code = String(row.eventCode || row.id || '').trim();
   const identity = [
     String(symbol || '').trim().toUpperCase(),
@@ -90,11 +152,14 @@ export function parseTcbsStockDividendEvent(symbol, row) {
     eventCode: code,
     eventName,
     eventDate,
+    eventType,
     distributionRatio,
+    cashPerShare,
+    cashDividendRatePercent,
   };
 }
 
-export async function fetchTcbsStockDividendEvents(symbols) {
+export async function fetchTcbsDividendEvents(symbols) {
   const codes = [
     ...new Set(
       (Array.isArray(symbols) ? symbols : [])
@@ -120,7 +185,7 @@ export async function fetchTcbsStockDividendEvents(symbols) {
           throw new Error('Unexpected TCBS event response');
         }
         eventsBySymbol[symbol] = data.listEventNews
-          .map((event) => parseTcbsStockDividendEvent(symbol, event))
+          .map((event) => parseTcbsDividendEvent(symbol, event))
           .filter(Boolean);
       } catch {
         failedSymbols.push(symbol);
@@ -166,7 +231,7 @@ function getSharesHeldBeforeDate(asset, dateKey) {
   return hasKnownHolding ? Math.max(0, shares) : null;
 }
 
-export function applyTcbsStockDividendEvents(
+export function applyTcbsDividendEvents(
   assets,
   eventsBySymbol,
   { today, createdAt = new Date().toISOString() } = {}
@@ -190,7 +255,15 @@ export function applyTcbsStockDividendEvents(
       String(a?.eventDate || '').localeCompare(String(b?.eventDate || ''))
     );
     for (const event of chronologicalEvents) {
-      if (!event?.eventDate || !event?.eventKey || !event.distributionRatio) {
+      const isCashDividend = event?.eventType === 'cash';
+      const isShareDividend = event?.eventType === 'shares';
+      if (
+        !event?.eventDate ||
+        !event?.eventKey ||
+        (isCashDividend
+          ? !(Number(event.cashPerShare) > 0)
+          : !isShareDividend || !(Number(event.distributionRatio) > 0))
+      ) {
         unsupportedCount += 1;
         continue;
       }
@@ -205,29 +278,55 @@ export function applyTcbsStockDividendEvents(
       );
       if (heldShares === null || heldShares <= 0) continue;
 
-      const bonusShares = Math.floor(
-        heldShares * event.distributionRatio + 1e-9
-      );
-      if (bonusShares <= 0) continue;
+      if (isCashDividend) {
+        const cashDividendAmount = Math.round(
+          heldShares * event.cashPerShare
+        );
+        if (cashDividendAmount <= 0) continue;
+        history.push({
+          id: `tcbs-dividend-${event.eventKey.slice(5)}`,
+          date: event.eventDate,
+          delta: 0,
+          type: 'stock-dividend-cash',
+          cashDividendAmount,
+          cashPerShare: event.cashPerShare,
+          cashDividendRatePercent: event.cashDividendRatePercent,
+          tcbsEventKey: event.eventKey,
+          tcbsEventCode: event.eventCode,
+          source: 'tcbs',
+          eligibleShares: heldShares,
+          note: `${event.eventName || 'TCBS cash dividend'} · ${
+            event.cashDividendRatePercent != null
+              ? `${event.cashDividendRatePercent}% · `
+              : ''
+          }${event.cashPerShare} VND/share`,
+          createdAt,
+        });
+      } else {
+        const bonusShares = Math.floor(
+          heldShares * event.distributionRatio + 1e-9
+        );
+        if (bonusShares <= 0) continue;
 
-      const ratioPercent = Number(
-        (event.distributionRatio * 100).toFixed(4)
-      );
-      history.push({
-        id: `tcbs-dividend-${event.eventKey.slice(5)}`,
-        date: event.eventDate,
-        delta: bonusShares,
-        type: 'stock-bonus',
-        bonusShares,
-        tcbsEventKey: event.eventKey,
-        tcbsEventCode: event.eventCode,
-        source: 'tcbs',
-        distributionRatio: event.distributionRatio,
-        eligibleShares: heldShares,
-        note: `${event.eventName || 'TCBS stock dividend'} · ${ratioPercent}%`,
-        createdAt,
-      });
-      quantity += bonusShares;
+        const ratioPercent = Number(
+          (event.distributionRatio * 100).toFixed(4)
+        );
+        history.push({
+          id: `tcbs-dividend-${event.eventKey.slice(5)}`,
+          date: event.eventDate,
+          delta: bonusShares,
+          type: 'stock-bonus',
+          bonusShares,
+          tcbsEventKey: event.eventKey,
+          tcbsEventCode: event.eventCode,
+          source: 'tcbs',
+          distributionRatio: event.distributionRatio,
+          eligibleShares: heldShares,
+          note: `${event.eventName || 'TCBS stock dividend'} · ${ratioPercent}%`,
+          createdAt,
+        });
+        quantity += bonusShares;
+      }
       changed = true;
       addedCount += 1;
     }
