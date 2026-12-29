@@ -242,6 +242,22 @@ export function AssetModal({
   const costBasisInfo = useMemo(() => getAssetCostBasis(asset), [asset]);
   const avgBuyPrice = costBasisInfo?.avgBuyPrice ?? null;
   const historyPnL = useMemo(() => getAssetPnL(asset), [asset]);
+  const cashDividendTotal = useMemo(
+    () =>
+      asset?.category === 'stocks'
+        ? (Array.isArray(asset.history) ? asset.history : []).reduce(
+            (total, entry) =>
+              entry.type === 'stock-dividend-cash'
+                ? total +
+                  (Number(entry.cashDividendAmount) ||
+                    Number(entry.dividendAmount) ||
+                    0)
+                : total,
+            0
+          )
+        : 0,
+    [asset]
+  );
 
   if (!open) return null;
 
@@ -1368,6 +1384,24 @@ export function AssetModal({
                   </div>
                 )}
               </div>
+              {cashDividendTotal > 0 && (
+                <div className="history-summary-row history-summary-divider">
+                  <div>
+                    <div className="history-summary-label">
+                      {t('assetHistory.cashDividendTotal')}
+                    </div>
+                    <div
+                      className="tabular pnl-pos"
+                      style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
+                    >
+                      {formatSignedMoney(
+                        cashDividendTotal,
+                        asset.currency || 'VND'
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
               {historyPnL && (
                 <div className="history-summary-row history-summary-divider">
                   <div>
@@ -1804,7 +1838,12 @@ export function AssetModal({
                             className={`history-delta tabular ${isPos ? 'pos' : 'neg'}`}
                           >
                             {entry.type === 'stock-dividend-cash'
-                              ? '—'
+                              ? formatSignedMoney(
+                                  Number(entry.cashDividendAmount) ||
+                                    Number(entry.dividendAmount) ||
+                                    0,
+                                  asset.currency || 'VND'
+                                )
                               : `${isPos ? '+' : '−'}${formatHistoryValue(
                                   Math.abs(Number(entry.delta) || 0),
                                   asset
