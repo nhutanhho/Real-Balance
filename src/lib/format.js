@@ -181,13 +181,33 @@ export function getAssetCostBasis(asset) {
   for (const entry of chrono) {
     const d = Number(entry.delta) || 0;
     const p = Number(entry.unitPrice) || 0;
+    const entryType = String(entry.type || '');
 
-    if (d > 0) {
+    if (asset.category === 'stocks' && entryType === 'stock-dividend-cash') {
+      const cashDividend =
+        Number(entry.cashDividendAmount) ||
+        Number(entry.dividendAmount) ||
+        0;
+      if (cashDividend > 0) {
+        poolCost = Math.max(0, poolCost - cashDividend);
+      }
+    } else if (
+      asset.category === 'stocks' &&
+      entryType === 'stock-bonus'
+    ) {
+      const bonusQty =
+        d > 0
+          ? d
+          : Math.abs(Number(entry.bonusShares) || 0);
+      if (bonusQty > 0) {
+        qty = roundAmount(qty + bonusQty);
+      }
+    } else if (d > 0) {
+      qty = roundAmount(qty + d);
       if (p > 0) {
         const buyFeeRate =
           asset.category === 'stocks' ? Number(entry.buyFeeRate) || 0 : 0;
         poolCost += d * p * (1 + buyFeeRate / 100);
-        qty = roundAmount(qty + d);
         hasCostHistory = true;
       }
     } else if (d < 0 && qty > 0) {

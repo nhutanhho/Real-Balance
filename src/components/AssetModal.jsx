@@ -522,9 +522,31 @@ export function AssetModal({
     const delta = Number(entry.delta) || 0;
     setEditingEntryId(entry.id);
     setHistoryError('');
-    setEntryType(delta < 0 ? 'remove' : 'add');
+    setEntryType(
+      entry.type === 'stock-dividend-cash'
+        ? 'dividend-cash'
+        : entry.type === 'stock-bonus'
+          ? 'bonus-shares'
+          : delta < 0
+            ? 'remove'
+            : 'add'
+    );
     setPriceInputMode('unit');
-    setEntryAmount(String(Math.abs(delta)));
+    setEntryAmount(
+      entry.type === 'stock-dividend-cash'
+        ? String(
+            Number(entry.cashDividendAmount) ||
+              Number(entry.dividendAmount) ||
+              0
+          )
+        : entry.type === 'stock-bonus'
+          ? String(
+              delta > 0
+                ? delta
+                : Math.abs(Number(entry.bonusShares) || 0)
+            )
+          : String(Math.abs(delta))
+    );
     setEntryDate(entry.date || todayDateKey());
     setEntryBuyFeeRate(
       entry.buyFeeRate != null ? String(entry.buyFeeRate) : ''
@@ -562,9 +584,11 @@ export function AssetModal({
       asset.category === 'stocks' &&
       (entryType === 'add'
         ? buyFeeRate > 100
-        : sellFeeRate > 100 ||
+        : entryType === 'remove'
+          ? sellFeeRate > 100 ||
           sellTaxRate > 100 ||
-          sellFeeRate + sellTaxRate > 100);
+          sellFeeRate + sellTaxRate > 100
+          : false);
     if (hasInvalidStockRate) {
       setHistoryError(t('assetHistory.errorRate'));
       return;
@@ -573,9 +597,13 @@ export function AssetModal({
     const currentTotal = assetIsBalanceMode
       ? Number(asset.balance) || 0
       : Number(asset.quantity) || 0;
-    const signedDelta = roundAmount(
-      entryType === 'remove' ? -rawAmount : rawAmount
-    );
+    const isStockCashDividend =
+      asset.category === 'stocks' && entryType === 'dividend-cash';
+    const isStockBonusShares =
+      asset.category === 'stocks' && entryType === 'bonus-shares';
+    const signedDelta = isStockCashDividend
+      ? 0
+      : roundAmount(entryType === 'remove' ? -rawAmount : rawAmount);
 
     const nowIso = new Date().toISOString();
     const rawPriceInput = entryUnitPrice.trim()
@@ -587,7 +615,11 @@ export function AssetModal({
           ? roundAmount(rawPriceInput / rawAmount, 6)
           : rawPriceInput
         : 0;
-    const hasValidPrice = !assetIsBalanceMode && computedUnitPrice > 0;
+    const hasValidPrice =
+      !assetIsBalanceMode &&
+      !isStockCashDividend &&
+      !isStockBonusShares &&
+      computedUnitPrice > 0;
     const feeDefaultsUpdate = (() => {
       if (asset.category !== 'stocks' || !asset.symbol?.trim()) return null;
 
@@ -614,7 +646,14 @@ export function AssetModal({
         return;
       }
 
-      const oldDelta = Number(oldEntry.delta) || 0;
+      const oldDelta =
+        oldEntry.type === 'stock-dividend-cash'
+          ? 0
+          : oldEntry.type === 'stock-bonus'
+          ? (Number(oldEntry.delta) || 0) > 0
+            ? Number(oldEntry.delta)
+            : Math.abs(Number(oldEntry.bonusShares) || 0)
+          : Number(oldEntry.delta) || 0;
       const nextTotal = roundAmount(currentTotal - oldDelta + signedDelta);
       if (nextTotal < 0) {
         setHistoryError(t('assetHistory.errorNegative'));
@@ -626,10 +665,21 @@ export function AssetModal({
         date: entryDate || todayDateKey(),
         delta: signedDelta,
       };
+      delete updatedEntry.type;
+      delete updatedEntry.cashDividendAmount;
+      delete updatedEntry.bonusShares;
       delete updatedEntry.buyFeeRate;
       delete updatedEntry.sellFeeRate;
       delete updatedEntry.sellTaxRate;
-      if (asset.category === 'stocks') {
+      if (isStockCashDividend) {
+        updatedEntry.type = 'stock-dividend-cash';
+        updatedEntry.cashDividendAmount = rawAmount;
+        delete updatedEntry.unitPrice;
+      } else if (isStockBonusShares) {
+        updatedEntry.type = 'stock-bonus';
+        updatedEntry.bonusShares = rawAmount;
+        delete updatedEntry.unitPrice;
+      } else if (asset.category === 'stocks') {
         if (entryType === 'add' && buyFeeRate > 0) {
           updatedEntry.buyFeeRate = buyFeeRate;
         } else if (entryType === 'remove') {
@@ -707,6 +757,18 @@ export function AssetModal({
       sellTaxRate > 0
         ? { sellTaxRate }
         : {}),
+      ...(isStockCashDividend
+        ? {
+            type: 'stock-dividend-cash',
+            cashDividendAmount: rawAmount,
+          }
+        : {}),
+      ...(isStockBonusShares
+        ? {
+            type: 'stock-bonus',
+            bonusShares: rawAmount,
+          }
+        : {}),
       ...(entryNote.trim() ? { note: entryNote.trim() } : {}),
       createdAt: nowIso,
     });
@@ -741,9 +803,17 @@ export function AssetModal({
     const currentTotal = assetIsBalanceMode
       ? Number(asset.balance) || 0
       : Number(asset.quantity) || 0;
+    const entryDelta =
+      entry.type === 'stock-dividend-cash'
+        ? 0
+        : entry.type === 'stock-bonus'
+        ? (Number(entry.delta) || 0) > 0
+          ? Number(entry.delta)
+          : Math.abs(Number(entry.bonusShares) || 0)
+        : Number(entry.delta) || 0;
     const nextTotal = Math.max(
       0,
-      roundAmount(currentTotal - (Number(entry.delta) || 0))
+      roundAmount(currentTotal - entryDelta)
     );
     const nextHistory = (asset.history || []).filter((h) => h.id !== entry.id);
 
@@ -1401,6 +1471,12 @@ export function AssetModal({
                     className={entryType === 'add' ? 'active' : ''}
                     onClick={() => {
                       setEntryType('add');
+                      setEntryUnitPrice(
+                        asset?.unitPrice != null &&
+                          Number(asset.unitPrice) > 0
+                          ? String(asset.unitPrice)
+                          : ''
+                      );
                       setHistoryError('');
                     }}
                   >
@@ -1411,11 +1487,44 @@ export function AssetModal({
                     className={entryType === 'remove' ? 'active' : ''}
                     onClick={() => {
                       setEntryType('remove');
+                      setEntryUnitPrice(
+                        asset?.unitPrice != null &&
+                          Number(asset.unitPrice) > 0
+                          ? String(asset.unitPrice)
+                          : ''
+                      );
                       setHistoryError('');
                     }}
                   >
                     {t('assetHistory.typeRemove')}
                   </button>
+                  {asset.category === 'stocks' &&
+                    (entryType === 'add' || entryType === 'remove') && (
+                    <>
+                      <button
+                        type="button"
+                        className={entryType === 'dividend-cash' ? 'active' : ''}
+                        onClick={() => {
+                          setEntryType('dividend-cash');
+                          setEntryUnitPrice('');
+                          setHistoryError('');
+                        }}
+                      >
+                        {t('assetHistory.typeCashDividend')}
+                      </button>
+                      <button
+                        type="button"
+                        className={entryType === 'bonus-shares' ? 'active' : ''}
+                        onClick={() => {
+                          setEntryType('bonus-shares');
+                          setEntryUnitPrice('');
+                          setHistoryError('');
+                        }}
+                      >
+                        {t('assetHistory.typeBonusShares')}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -1424,7 +1533,11 @@ export function AssetModal({
                   <label htmlFor="hist-amount">
                     {assetIsBalanceMode
                       ? t('assetHistory.amountLabelMoney')
-                      : `${t('assetHistory.amountLabelQty')} (${getUnitDisplayLabel(asset)})`}
+                      : entryType === 'dividend-cash'
+                        ? t('assetHistory.cashDividendLabel')
+                        : entryType === 'bonus-shares'
+                          ? `${t('assetHistory.bonusSharesLabel')} (${getUnitDisplayLabel(asset)})`
+                          : `${t('assetHistory.amountLabelQty')} (${getUnitDisplayLabel(asset)})`}
                   </label>
                   <input
                     id="hist-amount"
@@ -1449,7 +1562,9 @@ export function AssetModal({
                 </div>
               </div>
 
-              {!assetIsBalanceMode && (
+              {!assetIsBalanceMode &&
+                entryType !== 'dividend-cash' &&
+                entryType !== 'bonus-shares' && (
                 <div className="field">
                   <div className="field-label-row">
                     <label htmlFor="hist-price" style={{ margin: 0 }}>
@@ -1620,7 +1735,23 @@ export function AssetModal({
                   const isPos = (Number(entry.delta) || 0) >= 0;
                   const isEditingEntry = editingEntryId === entry.id;
                   const metaParts = [];
-                  if (!assetIsBalanceMode && Number(entry.unitPrice) > 0) {
+                  if (entry.type === 'stock-dividend-cash') {
+                    metaParts.push(
+                      `${t('assetHistory.typeCashDividend')}: ${formatMoney(
+                        Number(entry.cashDividendAmount) ||
+                          Number(entry.dividendAmount) ||
+                          0,
+                        asset.currency || 'VND'
+                      )}`
+                    );
+                  } else if (entry.type === 'stock-bonus') {
+                    metaParts.push(
+                      `${t('assetHistory.typeBonusShares')}: ${formatNumber(
+                        Math.abs(Number(entry.delta) || Number(entry.bonusShares) || 0),
+                        6
+                      )} ${getUnitDisplayLabel(asset)}`
+                    );
+                  } else if (!assetIsBalanceMode && Number(entry.unitPrice) > 0) {
                     metaParts.push(
                       formatMoney(entry.unitPrice, asset.currency || 'VND')
                     );
@@ -1672,8 +1803,12 @@ export function AssetModal({
                           <span
                             className={`history-delta tabular ${isPos ? 'pos' : 'neg'}`}
                           >
-                            {isPos ? '+' : '−'}
-                            {formatHistoryValue(Math.abs(Number(entry.delta) || 0), asset)}
+                            {entry.type === 'stock-dividend-cash'
+                              ? '—'
+                              : `${isPos ? '+' : '−'}${formatHistoryValue(
+                                  Math.abs(Number(entry.delta) || 0),
+                                  asset
+                                )}`}
                           </span>
                           <span className="history-entry-date tabular">
                             {formatNumericDate(entry.date)}

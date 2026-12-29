@@ -100,6 +100,82 @@ test('treats stock histories without fee rates as zero-cost transactions', () =>
   assert.equal(costBasis.realizedProfit, 60);
 });
 
+test('keeps total cost and reduces average price for bonus or split shares', () => {
+  const costBasis = getAssetCostBasis({
+    category: 'stocks',
+    quantity: 15,
+    unitPrice: 80,
+    history: [
+      { date: '2025-01-01', delta: 10, unitPrice: 100 },
+      { date: '2025-02-01', delta: 5, type: 'stock-bonus' },
+    ],
+  });
+
+  assert.equal(costBasis.poolCost, 1000);
+  assert.equal(costBasis.trackedQty, 15);
+  assert.ok(Math.abs(costBasis.avgBuyPrice - 1000 / 15) < 1e-9);
+});
+
+test('deducts cash dividends from stock total cost without changing quantity', () => {
+  const costBasis = getAssetCostBasis({
+    category: 'stocks',
+    quantity: 10,
+    unitPrice: 90,
+    history: [
+      { date: '2025-01-01', delta: 10, unitPrice: 100 },
+      {
+        date: '2025-02-01',
+        delta: 0,
+        type: 'stock-dividend-cash',
+        cashDividendAmount: 100,
+      },
+    ],
+  });
+
+  assert.equal(costBasis.poolCost, 900);
+  assert.equal(costBasis.trackedQty, 10);
+  assert.equal(costBasis.avgBuyPrice, 90);
+  assert.equal(costBasis.realizedProfit, 0);
+  assert.equal(costBasis.hasRealized, false);
+});
+
+test('supports legacy bonus-share entries that store quantity without delta', () => {
+  const costBasis = getAssetCostBasis({
+    category: 'stocks',
+    quantity: 12,
+    unitPrice: 80,
+    history: [
+      { date: '2025-01-01', delta: 10, unitPrice: 100 },
+      {
+        date: '2025-02-01',
+        delta: 0,
+        type: 'stock-bonus',
+        bonusShares: 2,
+      },
+    ],
+  });
+
+  assert.equal(costBasis.poolCost, 1000);
+  assert.equal(costBasis.trackedQty, 12);
+  assert.equal(costBasis.avgBuyPrice, 1000 / 12);
+});
+
+test('counts legacy quantity adjustments without adding purchase cost', () => {
+  const costBasis = getAssetCostBasis({
+    category: 'stocks',
+    quantity: 12,
+    unitPrice: 80,
+    history: [
+      { date: '2025-01-01', delta: 10, unitPrice: 100 },
+      { date: '2025-02-01', delta: 2 },
+    ],
+  });
+
+  assert.equal(costBasis.poolCost, 1000);
+  assert.equal(costBasis.trackedQty, 12);
+  assert.equal(costBasis.avgBuyPrice, 1000 / 12);
+});
+
 test('deducts sale costs from the full gross sale value', () => {
   const costBasis = getAssetCostBasis({
     category: 'stocks',
