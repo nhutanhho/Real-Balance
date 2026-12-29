@@ -63,6 +63,12 @@ import {
 } from './lib/storage';
 import { fetchWalletHoldings, isValidEvmAddress } from './lib/wallet';
 import { fetchOkxExchangeHoldings } from './lib/okxExchange';
+import {
+  blobToDataUrl,
+  dataUrlToBlob,
+  getAttachment,
+  putAttachment,
+} from './lib/attachments';
 import { CategoryBadge } from './components/CategoryIcon';
 import { DonutChart } from './components/DonutChart';
 import { NetWorthChart } from './components/NetWorthChart';
@@ -585,7 +591,19 @@ export default function App() {
       message: t('confirm.deleteAssetMessage', { name: target.name }),
       confirmLabel: t('confirm.deleteAssetConfirm'),
       danger: true,
-      onConfirm: () => {
+      onConfirm: async () => {
+        for (const packaged of Array.isArray(parsed._attachments)
+          ? parsed._attachments
+          : []) {
+          if (!packaged?.id || !packaged?.dataUrl) continue;
+          try {
+            const blob = await dataUrlToBlob(packaged.dataUrl);
+            const { dataUrl: _dataUrl, ...metadata } = packaged;
+            await putAttachment({ ...metadata, blob });
+          } catch {
+            // Invalid or unreadable attachments are skipped.
+          }
+        }
         setState((prev) => ({
           ...prev,
           assets: prev.assets.filter((a) => a.id !== id),
@@ -1048,8 +1066,43 @@ export default function App() {
     showToast(t('toast.okxRemoved'));
   }
 
-  function handleExportJson() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], {
+  async function handleExportJson() {
+    const attachmentMap = new Map();
+    for (const asset of Array.isArray(state.assets) ? state.assets : []) {
+      for (const entry of Array.isArray(asset.history) ? asset.history : []) {
+        for (const attachment of Array.isArray(entry.attachments)
+          ? entry.attachments
+          : []) {
+          if (attachment?.id) attachmentMap.set(attachment.id, attachment);
+        }
+      }
+    }
+
+    const packagedAttachments = [];
+    for (const [id, metadata] of attachmentMap) {
+      const record = await getAttachment(id);
+      if (!record?.blob) continue;
+      try {
+        packagedAttachments.push({
+          ...metadata,
+          dataUrl: await blobToDataUrl(record.blob),
+        });
+      } catch {
+        // Export can continue with metadata only if one Blob cannot be read.
+      }
+    }
+
+    const blob = new Blob([
+      JSON.stringify(
+        {
+          ...state,
+          _attachmentBackupVersion: 1,
+          _attachments: packagedAttachments,
+        },
+        null,
+        2
+      ),
+    ], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);

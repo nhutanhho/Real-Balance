@@ -27,8 +27,81 @@ import {
 } from '../lib/format';
 import { resolveGoldPriceType } from '../lib/storage';
 import { getStockFeeDefaults } from '../lib/stockFees';
+import {
+  compressAttachment,
+  deleteAttachment,
+  getAttachment,
+  formatAttachmentSize,
+  putAttachment,
+  attachmentMetadata,
+} from '../lib/attachments';
 import { CategoryIcon } from './CategoryIcon';
 import { ConfirmDialog } from './ConfirmDialog';
+
+function HistoryAttachmentGallery({
+  attachments,
+  onPreview,
+  onRemove,
+  removeLabel,
+}) {
+  const [items, setItems] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const urls = [];
+    Promise.all(
+      (Array.isArray(attachments) ? attachments : []).map(async (metadata) => {
+        const record = await getAttachment(metadata.id);
+        if (!record?.blob) return null;
+        const url = URL.createObjectURL(record.blob);
+        urls.push(url);
+        return { metadata, url };
+      })
+    ).then((loaded) => {
+      if (cancelled) {
+        urls.forEach((url) => URL.revokeObjectURL(url));
+        return;
+      }
+      setItems(loaded.filter(Boolean));
+    }).catch(() => {
+      if (!cancelled) setItems([]);
+    });
+
+    return () => {
+      cancelled = true;
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [attachments]);
+
+  if (!items.length) return null;
+  return (
+    <div className="history-attachments">
+      {items.map(({ metadata, url }) => (
+        <div className="history-attachment" key={metadata.id}>
+          <button
+            type="button"
+            className="history-attachment-preview"
+            onClick={() => onPreview(url, metadata)}
+            title={metadata.name}
+          >
+            <img src={url} alt={metadata.name || 'Transfer attachment'} />
+          </button>
+          {onRemove && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => onRemove(metadata)}
+              aria-label={removeLabel}
+              title={removeLabel}
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function HistorySparkline({ chronoEntries }) {
   if (!chronoEntries || chronoEntries.length < 2) return null;
@@ -140,6 +213,8 @@ export function AssetModal({
     useState('');
   const [priceInputMode, setPriceInputMode] = useState('unit');
   const [entryNote, setEntryNote] = useState('');
+  const [entryAttachmentFiles, setEntryAttachmentFiles] = useState([]);
+  const [attachmentPreview, setAttachmentPreview] = useState(null);
   const [historyError, setHistoryError] = useState('');
   const [editingEntryId, setEditingEntryId] = useState(null);
   const [pendingDeleteEntry, setPendingDeleteEntry] = useState(null);
@@ -169,8 +244,12 @@ export function AssetModal({
       setEntryType('add');
       setPriceInputMode('unit');
       setEntryAmount('');
+      setEntryAttachmentFiles([]);
+      setAttachmentPreview(null);
       setEntryDate(todayDateKey());
       setEntryNote('');
+      setEntryAttachmentFiles([]);
+      setAttachmentPreview(null);
       setEntryBuyFeeRate(
         currentStockFeeDefaults.buyFeeRate != null
           ? String(currentStockFeeDefaults.buyFeeRate)
@@ -507,6 +586,8 @@ export function AssetModal({
     setEntryAmount('');
     setEntryDate(todayDateKey());
     setEntryNote('');
+    setEntryAttachmentFiles([]);
+    setAttachmentPreview(null);
     setEntryBuyFeeRate(
       feeDefaults.buyFeeRate != null ? String(feeDefaults.buyFeeRate) : ''
     );
@@ -590,10 +671,22 @@ export function AssetModal({
         : ''
     );
     setEntryNote(entry.note || '');
+    setEntryAttachmentFiles([]);
+    setAttachmentPreview(null);
     historyFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  function handleSubmitHistoryEntry(e) {
+  async function storePendingAttachments(existing = []) {
+    const attachments = Array.isArray(existing) ? [...existing] : [];
+    for (const file of entryAttachmentFiles) {
+      const attachment = await compressAttachment(file);
+      await putAttachment(attachment);
+      attachments.push(attachmentMetadata(attachment));
+    }
+    return attachments;
+  }
+
+  async function handleSubmitHistoryEntry(e) {
     e.preventDefault();
     if (!asset || !onQuickUpdate) return;
     setHistoryError('');
@@ -751,6 +844,20 @@ export function AssetModal({
       } else {
         delete updatedEntry.note;
       }
+      let nextAttachments;
+      try {
+        nextAttachments = await storePendingAttachments(
+          oldEntry.attachments
+        );
+      } catch {
+        setHistoryError(t('assetHistory.attachmentsError'));
+        return;
+      }
+      if (nextAttachments.length > 0) {
+        updatedEntry.attachments = nextAttachments;
+      } else {
+        delete updatedEntry.attachments;
+      }
 
       const nextHistory = currentHistory.map((h) =>
         h.id === editingEntryId ? updatedEntry : h
@@ -826,6 +933,9 @@ export function AssetModal({
             bonusShares: rawAmount,
           }
         : {}),
+      ...(nextAttachments.length > 0
+        ? { attachments: nextAttachments }
+        : {}),
       ...(entryNote.trim() ? { note: entryNote.trim() } : {}),
       createdAt: nowIso,
     });
@@ -848,7 +958,32 @@ export function AssetModal({
     setEntryDate(todayDateKey());
   }
 
-  function handleConfirmDeleteHistoryEntry() {
+  async function handleRemoveHistoryAttachment(entry, attachment) {
+    if (!asset || !onQuickUpdate || !attachment?.id) return;
+    await deleteAttachment(attachment.id);
+    const nextHistory = (Array.isArray(asset.history) ? asset.history : []).map(
+      (item) =>
+        item.id === entry.id
+          ? {
+              ...item,
+              attachments: (Array.isArray(item.attachments)
+                ? item.attachments
+                : []
+              ).filter((itemAttachment) => itemAttachment.id !== attachment.id),
+            }
+          : item
+    );
+    onQuickUpdate(
+      {
+        ...asset,
+        history: nextHistory,
+        updatedAt: new Date().toISOString(),
+      },
+      'updated'
+    );
+  }
+
+  async function handleConfirmDeleteHistoryEntry() {
     const entry = pendingDeleteEntry;
     if (!entry || !asset || !onQuickUpdate) {
       setPendingDeleteEntry(null);
@@ -884,6 +1019,14 @@ export function AssetModal({
     };
 
     setPendingDeleteEntry(null);
+    if (Array.isArray(entry.attachments)) {
+      await Promise.all(
+        entry.attachments
+          .map((attachment) => attachment?.id)
+          .filter(Boolean)
+          .map((id) => deleteAttachment(id))
+      );
+    }
     onQuickUpdate(updated, 'deleted');
   }
 
@@ -1835,6 +1978,32 @@ export function AssetModal({
                 />
               </div>
 
+              <div className="field">
+                <label htmlFor="hist-attachments">
+                  {t('assetHistory.attachmentsLabel')}
+                </label>
+                <input
+                  id="hist-attachments"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) =>
+                    setEntryAttachmentFiles(
+                      Array.from(e.target.files || []).slice(0, 10)
+                    )
+                  }
+                />
+                {entryAttachmentFiles.length > 0 && (
+                  <div className="field-preview-hint">
+                    {entryAttachmentFiles.map((file) => (
+                      <div key={`${file.name}-${file.size}-${file.lastModified}`}>
+                        {file.name} · {formatAttachmentSize(file.size)}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {historyError && (
                 <div
                   style={{ color: 'var(--negative)', fontSize: 12, fontWeight: 500 }}
@@ -1985,6 +2154,27 @@ export function AssetModal({
                             {metaParts.join(' · ')}
                           </div>
                         )}
+                        {Array.isArray(entry.attachments) &&
+                          entry.attachments.length > 0 && (
+                            <HistoryAttachmentGallery
+                              attachments={entry.attachments}
+                              removeLabel={t(
+                                'assetHistory.deleteAttachmentAria'
+                              )}
+                              onRemove={(attachment) =>
+                                handleRemoveHistoryAttachment(
+                                  entry,
+                                  attachment
+                                )
+                              }
+                              onPreview={(url, metadata) =>
+                                setAttachmentPreview({
+                                  url,
+                                  name: metadata?.name || '',
+                                })
+                              }
+                            />
+                          )}
                       </div>
                       <div className="history-entry-actions">
                         <button
@@ -2020,6 +2210,28 @@ export function AssetModal({
       </div>
       </div>
 
+      {attachmentPreview && (
+        <div
+          className="attachment-preview-overlay"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setAttachmentPreview(null)}
+        >
+          <button
+            type="button"
+            className="icon-btn attachment-preview-close"
+            onClick={() => setAttachmentPreview(null)}
+            aria-label={t('modal.cancel')}
+          >
+            <X size={18} />
+          </button>
+          <img
+            src={attachmentPreview.url}
+            alt={attachmentPreview.name || 'Attachment'}
+            onClick={(event) => event.stopPropagation()}
+          />
+        </div>
+      )}
       <ConfirmDialog
         open={Boolean(pendingDeleteEntry)}
         title={t('confirm.deleteHistoryTitle')}
