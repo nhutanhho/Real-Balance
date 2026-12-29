@@ -918,7 +918,7 @@ export function AssetModal({
       sellTaxRate > 0
         ? { sellTaxRate }
         : {}),
-      ...(isStockCashDividend
+      ...(editingEntryId && isStockCashDividend
         ? {
             type: 'stock-dividend-cash',
             cashDividendAmount: rawAmount,
@@ -927,7 +927,7 @@ export function AssetModal({
             cashDividendNetAmount,
           }
         : {}),
-      ...(isStockBonusShares
+      ...(editingEntryId && isStockBonusShares
         ? {
             type: 'stock-bonus',
             bonusShares: rawAmount,
@@ -1748,34 +1748,6 @@ export function AssetModal({
                   >
                     {t('assetHistory.typeRemove')}
                   </button>
-                  {asset.category === 'stocks' &&
-                    (entryType === 'add' || entryType === 'remove') && (
-                    <>
-                      <button
-                        type="button"
-                        className={entryType === 'dividend-cash' ? 'active' : ''}
-                        onClick={() => {
-                          setEntryType('dividend-cash');
-                          setEntryUnitPrice('');
-                          setEntryCashDividendTaxRate('5');
-                          setHistoryError('');
-                        }}
-                      >
-                        {t('assetHistory.typeCashDividend')}
-                      </button>
-                      <button
-                        type="button"
-                        className={entryType === 'bonus-shares' ? 'active' : ''}
-                        onClick={() => {
-                          setEntryType('bonus-shares');
-                          setEntryUnitPrice('');
-                          setHistoryError('');
-                        }}
-                      >
-                        {t('assetHistory.typeBonusShares')}
-                      </button>
-                    </>
-                  )}
                 </div>
               </div>
 
