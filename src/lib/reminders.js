@@ -42,7 +42,7 @@ export function getCreditCardNotificationDetails(asset) {
   const paymentAmount =
     asset.paymentAmount == null ? null : Number(asset.paymentAmount);
   return {
-    cardName: String(asset.name || asset.institution || '').trim(),
+    cardName: String(asset.institution || asset.name || '').trim(),
     dueDate: asset.paymentDueDate || '',
     paymentAmount:
       Number.isFinite(paymentAmount) && paymentAmount >= 0

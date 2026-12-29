@@ -81,6 +81,22 @@ test('provides card name, exact due date, and amount for notifications', () => {
     getCreditCardNotificationDetails({
       category: 'debt',
       debtType: 'credit-card',
+      name: 'Credit Card',
+      institution: 'HSBC',
+      paymentDueDate: '2026-03-14',
+      paymentAmount: 1250000,
+    }),
+    {
+      cardName: 'HSBC',
+      dueDate: '2026-03-14',
+      paymentAmount: 1250000,
+      currency: 'VND',
+    }
+  );
+  assert.deepEqual(
+    getCreditCardNotificationDetails({
+      category: 'debt',
+      debtType: 'credit-card',
       institution: 'Bank',
       paymentDueDate: '2026-03-14',
     }),
