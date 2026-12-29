@@ -29,6 +29,16 @@ test('parses share and cash dividend details while rejecting rights issues', () 
     eventDesc: 'Tỷ lệ thực hiện: 52.4%',
     exRigthDate: '2025-03-10',
   });
+  const genericPercentDividend = parseTcbsDividendEvent('VEA', {
+    eventName: 'VEA cổ tức',
+    eventDesc: '52,4%',
+    exRigthDate: '2025-03-10',
+  });
+  const dividendRightsIssue = parseTcbsDividendEvent('VEA', {
+    eventName: 'VEA cổ tức và quyền mua cổ phiếu',
+    eventDesc: 'Tỷ lệ thực hiện: 52.4%',
+    exRigthDate: '2025-03-10',
+  });
 
   assert.equal(stockDividend.eventType, 'shares');
   assert.equal(stockDividend.distributionRatio, 0.2);
@@ -38,6 +48,9 @@ test('parses share and cash dividend details while rejecting rights issues', () 
   assert.equal(cashDividend.cashPerShare, 1000);
   assert.equal(unlabeledCashDividend.eventType, 'cash');
   assert.equal(unlabeledCashDividend.cashPerShare, 5240);
+  assert.equal(genericPercentDividend.eventType, 'cash');
+  assert.equal(genericPercentDividend.cashPerShare, 5240);
+  assert.equal(dividendRightsIssue, null);
 });
 
 test('records bonus shares based on holdings before the ex-right date only', () => {

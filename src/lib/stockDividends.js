@@ -97,13 +97,19 @@ export function parseTcbsDividendEvent(symbol, row) {
 
   const eventName = String(row.eventName || row.title || '').trim();
   const eventDescription = String(row.eventDesc || row.description || '').trim();
-  const eventText = normalizeText(`${eventName} ${eventDescription}`);
+  const eventCode = String(row.eventCode || '').trim();
+  const eventText = normalizeText(
+    `${eventName} ${eventDescription} ${eventCode}`
+  ).replace(/[_-]+/g, ' ');
+  const isRightsIssue = /quyen mua|rights issue|subscription right/.test(
+    eventText
+  );
   const isShareDistribution =
-    /co tuc bang co phieu|co tuc co phieu|co phieu thuong|thuong co phieu|phat hanh co phieu de tang von co phan tu nguon von chu so huu/.test(
+    /co tuc bang co phieu|co tuc co phieu|co phieu thuong|thuong co phieu|phat hanh co phieu de tang von co phan tu nguon von chu so huu|stock dividend|share dividend|bonus shares|dividend in shares/.test(
       eventText
-    ) && !/quyen mua/.test(eventText);
+    ) && !isRightsIssue;
   const isCashDistribution =
-    /co tuc bang tien|co tuc tien mat|chi tra co tuc bang tien/.test(
+    /co tuc.{0,40}(?:tien mat|tien|cash)|cash dividend|dividend in cash/.test(
       eventText
     );
   const mentionsDividend = /co tuc|dividend/.test(eventText);
@@ -111,11 +117,18 @@ export function parseTcbsDividendEvent(symbol, row) {
     /(\d[\d.,]*)\s*(?:dong|vnd)\s*(?:\/|moi)\s*(?:co phieu|cp)/.test(
       eventText
     );
+  const hasPercentage =
+    parsePercentage(eventText) !== null ||
+    /\d+(?:[.,]\d+)?\s*%/.test(eventText);
   const inferredCashDistribution =
     mentionsDividend &&
     !isShareDistribution &&
-    (parsePercentage(eventText) !== null || hasExplicitCashAmount);
-  if (!mentionsDividend && !isShareDistribution && !isCashDistribution) {
+    !isRightsIssue &&
+    (hasPercentage || hasExplicitCashAmount);
+  if (
+    isRightsIssue ||
+    (!mentionsDividend && !isShareDistribution && !isCashDistribution)
+  ) {
     return null;
   }
 
