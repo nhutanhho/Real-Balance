@@ -42,6 +42,10 @@ import {
 } from './lib/format';
 import { getDaysUntilDate, shouldNotifyCreditCardPayment } from './lib/reminders';
 import { mergeStockFeeDefaults } from './lib/stockFees';
+import {
+  applyTcbsStockDividendEvents,
+  fetchTcbsStockDividendEvents,
+} from './lib/stockDividends';
 import { createTranslator, LANGUAGES } from './lib/i18n';
 import {
   buildDemoState,
@@ -630,6 +634,12 @@ export default function App() {
     setRefreshing(true);
     let nextRate = usdToVnd;
     let fxFetched = false;
+    let stockDividendSync = {
+      eventsBySymbol: {},
+      failedSymbols: [],
+    };
+    let stockDividendAddedCount = 0;
+    let stockDividendUnsupportedCount = 0;
     const priceChanges = [];
 
     const recordPriceChange = (asset, oldPrice, newPrice, extra = {}) => {
@@ -717,6 +727,14 @@ export default function App() {
         (a.institution || '').toLowerCase().includes('tcbs');
 
       const tcbsStockSymbols = assets.filter(isTcbsStock).map((a) => a.symbol);
+      const vietnameseStockSymbols = assets
+        .filter(
+          (asset) =>
+            asset.category === 'stocks' &&
+            asset.symbol &&
+            (asset.currency || 'VND') === 'VND'
+        )
+        .map((asset) => asset.symbol);
 
       let vnStockMap = {};
       if (tcbsStockSymbols.length > 0) {
@@ -725,6 +743,12 @@ export default function App() {
         } catch {
           // Graceful fallback when offline or unreachable
         }
+      }
+
+      if (vietnameseStockSymbols.length > 0) {
+        stockDividendSync = await fetchTcbsStockDividendEvents(
+          vietnameseStockSymbols
+        );
       }
 
       const fundSymbols = assets
@@ -844,6 +868,15 @@ export default function App() {
         return a;
       });
 
+      const dividendResult = applyTcbsStockDividendEvents(
+        nextAssets,
+        stockDividendSync.eventsBySymbol,
+        { today: todayDateKey(), createdAt: nowIso }
+      );
+      nextAssets = dividendResult.assets;
+      stockDividendAddedCount = dividendResult.addedCount;
+      stockDividendUnsupportedCount = dividendResult.unsupportedCount;
+
       if (wallets.length > 0) {
         for (const w of wallets) {
           try {
@@ -904,7 +937,23 @@ export default function App() {
           items: priceChanges,
         });
       }
-      if (kimMaiQuoteMissing) {
+      if (stockDividendSync.failedSymbols.length > 0) {
+        showToast(
+          t('toast.stockDividendUnavailable', {
+            count: stockDividendSync.failedSymbols.length,
+          })
+        );
+      } else if (stockDividendUnsupportedCount > 0) {
+        showToast(
+          t('toast.stockDividendReview', {
+            count: stockDividendUnsupportedCount,
+          })
+        );
+      } else if (stockDividendAddedCount > 0) {
+        showToast(
+          t('toast.stockDividendSynced', { count: stockDividendAddedCount })
+        );
+      } else if (kimMaiQuoteMissing) {
         showToast(t('toast.goldKimMaiUnavailable'));
       } else if (priceChanges.length === 0) {
         showToast(t('toast.upToDate'));
