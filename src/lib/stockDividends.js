@@ -107,9 +107,12 @@ export async function fetchTcbsStockDividendEvents(symbols) {
 
   await Promise.all(
     codes.map(async (symbol) => {
+      const controller = new AbortController();
+      const requestTimeout = setTimeout(() => controller.abort(), 10000);
       try {
         const response = await fetch(
-          `${TCBS_EVENTS_URL}/${encodeURIComponent(symbol)}/events-news?page=0&size=100`
+          `${TCBS_EVENTS_URL}/${encodeURIComponent(symbol)}/events-news?page=0&size=100`,
+          { signal: controller.signal }
         );
         if (!response.ok) throw new Error('TCBS event request failed');
         const data = await response.json();
@@ -121,6 +124,8 @@ export async function fetchTcbsStockDividendEvents(symbols) {
           .filter(Boolean);
       } catch {
         failedSymbols.push(symbol);
+      } finally {
+        clearTimeout(requestTimeout);
       }
     })
   );
