@@ -1,5 +1,6 @@
 const TCBS_EVENTS_URL =
   'https://apipubaws.tcbs.com.vn/tcanalysis/v1/ticker';
+const VNDIRECT_EVENTS_URL = 'https://api-finfo.vndirect.com.vn/v4/events';
 
 function normalizeText(value) {
   return String(value || '')
@@ -162,6 +163,7 @@ export function parseTcbsDividendEvent(symbol, row) {
 
   return {
     eventKey: `tcbs:${hashText(identity)}`,
+    source: 'tcbs',
     eventCode: code,
     eventName,
     eventDate,
@@ -170,6 +172,71 @@ export function parseTcbsDividendEvent(symbol, row) {
     cashPerShare,
     cashDividendRatePercent,
   };
+}
+
+function parseVnDirectDividendEvent(symbol, row) {
+  if (!row || typeof row !== 'object') return null;
+  if (row.locale && String(row.locale).toUpperCase() !== 'VN') return null;
+
+  const type = String(row.type || '').toUpperCase();
+  const eventDate = toDateKey(row.effectiveDate);
+  const eventCode = String(row.id || type).trim();
+  const eventName = String(row.note || '').trim();
+  const identity = [
+    String(symbol || '').trim().toUpperCase(),
+    eventCode,
+    eventDate || '',
+    type,
+  ].join('|');
+
+  if (type === 'DIVIDEND') {
+    const cashPerShare = Number(row.dividend);
+    return {
+      eventKey: `vndirect:${hashText(identity)}`,
+      source: 'vndirect',
+      eventCode,
+      eventName,
+      eventDate,
+      eventType: 'cash',
+      distributionRatio: null,
+      cashPerShare: cashPerShare > 0 ? cashPerShare : null,
+      cashDividendRatePercent:
+        cashPerShare > 0 ? (cashPerShare / 10000) * 100 : null,
+    };
+  }
+
+  if (type === 'STOCKDIV' || type === 'KINDDIV') {
+    const ratioPercent = Number(row.ratio);
+    return {
+      eventKey: `vndirect:${hashText(identity)}`,
+      source: 'vndirect',
+      eventCode,
+      eventName,
+      eventDate,
+      eventType: 'shares',
+      distributionRatio:
+        ratioPercent > 0 ? ratioPercent / 100 : null,
+      cashPerShare: null,
+      cashDividendRatePercent: null,
+    };
+  }
+
+  return null;
+}
+
+async function fetchVnDirectDividendEvents(symbol) {
+  const url =
+    `${VNDIRECT_EVENTS_URL}?q=code:${encodeURIComponent(symbol)}` +
+    '~group:investorRight&size=200&sort=effectiveDate:desc';
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('VNDirect event request failed');
+  const data = await response.json();
+  if (!Array.isArray(data?.data)) {
+    throw new Error('Unexpected VNDirect event response');
+  }
+  return data.data
+    .map((event) => parseVnDirectDividendEvent(symbol, event))
+    .filter(Boolean);
 }
 
 export async function fetchTcbsDividendEvents(symbols) {
@@ -188,18 +255,23 @@ export async function fetchTcbsDividendEvents(symbols) {
       const controller = new AbortController();
       const requestTimeout = setTimeout(() => controller.abort(), 10000);
       try {
-        const response = await fetch(
-          `${TCBS_EVENTS_URL}/${encodeURIComponent(symbol)}/events-news?page=0&size=100`,
-          { signal: controller.signal }
-        );
-        if (!response.ok) throw new Error('TCBS event request failed');
-        const data = await response.json();
-        if (!Array.isArray(data?.listEventNews)) {
-          throw new Error('Unexpected TCBS event response');
+        try {
+          const response = await fetch(
+            `${TCBS_EVENTS_URL}/${encodeURIComponent(symbol)}/events-news?page=0&size=100`,
+            { signal: controller.signal }
+          );
+          if (!response.ok) throw new Error('TCBS event request failed');
+          const data = await response.json();
+          if (!Array.isArray(data?.listEventNews)) {
+            throw new Error('Unexpected TCBS event response');
+          }
+          eventsBySymbol[symbol] = data.listEventNews
+            .map((event) => parseTcbsDividendEvent(symbol, event))
+            .filter(Boolean);
+          return;
+        } catch {
+          eventsBySymbol[symbol] = await fetchVnDirectDividendEvents(symbol);
         }
-        eventsBySymbol[symbol] = data.listEventNews
-          .map((event) => parseTcbsDividendEvent(symbol, event))
-          .filter(Boolean);
       } catch {
         failedSymbols.push(symbol);
       } finally {
@@ -281,10 +353,28 @@ export function applyTcbsDividendEvents(
         continue;
       }
       if (event.eventDate > todayKey) continue;
-      if (history.some((entry) => entry.tcbsEventKey === event.eventKey)) {
+      if (
+        history.some(
+          (entry) =>
+            entry.tcbsEventKey === event.eventKey ||
+            entry.sourceEventKey === event.eventKey
+        )
+      ) {
         continue;
       }
 
+      const eventSource = event.source || 'tcbs';
+      const eventId = event.eventKey.split(':').at(-1);
+      const sourceMetadata =
+        eventSource === 'tcbs'
+          ? {
+              tcbsEventKey: event.eventKey,
+              tcbsEventCode: event.eventCode,
+            }
+          : {
+              sourceEventKey: event.eventKey,
+              sourceEventCode: event.eventCode,
+            };
       const heldShares = getSharesHeldBeforeDate(
         { ...asset, history },
         event.eventDate
@@ -297,18 +387,17 @@ export function applyTcbsDividendEvents(
         );
         if (cashDividendAmount <= 0) continue;
         history.push({
-          id: `tcbs-dividend-${event.eventKey.slice(5)}`,
+          id: `${eventSource}-dividend-${eventId}`,
           date: event.eventDate,
           delta: 0,
           type: 'stock-dividend-cash',
           cashDividendAmount,
           cashPerShare: event.cashPerShare,
           cashDividendRatePercent: event.cashDividendRatePercent,
-          tcbsEventKey: event.eventKey,
-          tcbsEventCode: event.eventCode,
-          source: 'tcbs',
+          ...sourceMetadata,
+          source: eventSource,
           eligibleShares: heldShares,
-          note: `${event.eventName || 'TCBS cash dividend'} · ${
+          note: `${event.eventName || `${eventSource} cash dividend`} · ${
             event.cashDividendRatePercent != null
               ? `${event.cashDividendRatePercent}% · `
               : ''
@@ -325,17 +414,16 @@ export function applyTcbsDividendEvents(
           (event.distributionRatio * 100).toFixed(4)
         );
         history.push({
-          id: `tcbs-dividend-${event.eventKey.slice(5)}`,
+          id: `${eventSource}-dividend-${eventId}`,
           date: event.eventDate,
           delta: bonusShares,
           type: 'stock-bonus',
           bonusShares,
-          tcbsEventKey: event.eventKey,
-          tcbsEventCode: event.eventCode,
-          source: 'tcbs',
+          ...sourceMetadata,
+          source: eventSource,
           distributionRatio: event.distributionRatio,
           eligibleShares: heldShares,
-          note: `${event.eventName || 'TCBS stock dividend'} · ${ratioPercent}%`,
+          note: `${event.eventName || `${eventSource} stock dividend`} · ${ratioPercent}%`,
           createdAt,
         });
         quantity += bonusShares;

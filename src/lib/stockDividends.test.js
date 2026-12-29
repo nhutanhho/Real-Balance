@@ -269,3 +269,67 @@ test('fetches TCBS corporate events by normalized ticker', async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test('falls back to VNDirect cash events when TCBS cannot be reached', async () => {
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  globalThis.fetch = async (url) => {
+    const requestUrl = String(url);
+    requested.push(requestUrl);
+    if (requestUrl.includes('apipubaws.tcbs.com.vn')) {
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        data: [
+          {
+            id: 'vea-dividend-en',
+            type: 'DIVIDEND',
+            dividend: 5240,
+            effectiveDate: '2026-11-13',
+            locale: 'EN',
+          },
+          {
+            id: 'vea-dividend-vn',
+            type: 'DIVIDEND',
+            dividend: 5240,
+            effectiveDate: '2026-11-13',
+            locale: 'VN',
+            note: 'Trả cổ tức bằng tiền mặt',
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    const sync = await fetchTcbsDividendEvents(['VEA']);
+    const event = sync.eventsBySymbol.VEA[0];
+    const asset = {
+      category: 'stocks',
+      symbol: 'VEA',
+      currency: 'VND',
+      quantity: 100,
+      history: [{ date: '2026-08-27', delta: 100, unitPrice: 35300 }],
+    };
+    const result = applyTcbsDividendEvents(
+      [asset],
+      sync.eventsBySymbol,
+      { today: '2026-11-14' }
+    );
+
+    assert.equal(requested.length, 2);
+    assert.match(requested[1], /api-finfo\.vndirect\.com\.vn\/v4\/events/);
+    assert.equal(sync.failedSymbols.length, 0);
+    assert.equal(event.source, 'vndirect');
+    assert.equal(event.eventDate, '2026-11-13');
+    assert.equal(event.cashPerShare, 5240);
+    assert.equal(result.addedCount, 1);
+    assert.equal(result.assets[0].history.at(-1).source, 'vndirect');
+    assert.equal(result.assets[0].history.at(-1).cashDividendAmount, 524000);
+    assert.equal(getAssetCostBasis(result.assets[0]).poolCost, 3006000);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
