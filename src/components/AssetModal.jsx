@@ -30,6 +30,7 @@ import { getStockFeeDefaults } from '../lib/stockFees';
 import {
   compressAttachment,
   deleteAttachment,
+  deleteAttachments,
   getAttachment,
   formatAttachmentSize,
   putAttachment,
@@ -213,14 +214,19 @@ export function AssetModal({
     useState('');
   const [priceInputMode, setPriceInputMode] = useState('unit');
   const [entryNote, setEntryNote] = useState('');
-  const [entryAttachmentFiles, setEntryAttachmentFiles] = useState([]);
+  const [entryAttachments, setEntryAttachments] = useState([]);
+  const [preparingAttachments, setPreparingAttachments] = useState(false);
+  const [historySubmitting, setHistorySubmitting] = useState(false);
   const [attachmentPreview, setAttachmentPreview] = useState(null);
   const [historyError, setHistoryError] = useState('');
   const [editingEntryId, setEditingEntryId] = useState(null);
   const [pendingDeleteEntry, setPendingDeleteEntry] = useState(null);
 
   const openKeyRef = useRef('');
+  const attachmentPreparationRef = useRef(0);
+  const historySubmittingRef = useRef(false);
   const historyFormRef = useRef(null);
+  const attachmentInputRef = useRef(null);
   const currentStockFeeDefaults =
     asset?.category === 'stocks'
       ? getStockFeeDefaults(stockFeeDefaults, asset.symbol)
@@ -244,12 +250,15 @@ export function AssetModal({
       setEntryType('add');
       setPriceInputMode('unit');
       setEntryAmount('');
-      setEntryAttachmentFiles([]);
+      setEntryAttachments([]);
+      setPreparingAttachments(false);
+      setHistorySubmitting(false);
+      historySubmittingRef.current = false;
+      attachmentPreparationRef.current += 1;
       setAttachmentPreview(null);
       setEntryDate(todayDateKey());
       setEntryNote('');
-      setEntryAttachmentFiles([]);
-      setAttachmentPreview(null);
+      if (attachmentInputRef.current) attachmentInputRef.current.value = '';
       setEntryBuyFeeRate(
         currentStockFeeDefaults.buyFeeRate != null
           ? String(currentStockFeeDefaults.buyFeeRate)
@@ -581,12 +590,17 @@ export function AssetModal({
   function resetHistoryForm(feeDefaults = currentStockFeeDefaults) {
     setEditingEntryId(null);
     setHistoryError('');
+    attachmentPreparationRef.current += 1;
+    setPreparingAttachments(false);
+    setHistorySubmitting(false);
+    historySubmittingRef.current = false;
     setEntryType('add');
     setPriceInputMode('unit');
     setEntryAmount('');
     setEntryDate(todayDateKey());
     setEntryNote('');
-    setEntryAttachmentFiles([]);
+    setEntryAttachments([]);
+    if (attachmentInputRef.current) attachmentInputRef.current.value = '';
     setAttachmentPreview(null);
     setEntryBuyFeeRate(
       feeDefaults.buyFeeRate != null ? String(feeDefaults.buyFeeRate) : ''
@@ -671,17 +685,52 @@ export function AssetModal({
         : ''
     );
     setEntryNote(entry.note || '');
-    setEntryAttachmentFiles([]);
+    attachmentPreparationRef.current += 1;
+    setPreparingAttachments(false);
+    setEntryAttachments([]);
+    if (attachmentInputRef.current) attachmentInputRef.current.value = '';
     setAttachmentPreview(null);
     historyFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  async function handleAttachmentSelection(files) {
+    const selectionId = ++attachmentPreparationRef.current;
+    const selectedFiles = Array.from(files || []).slice(0, 10);
+    setEntryAttachments([]);
+    setHistoryError('');
+    if (selectedFiles.length === 0) return;
+
+    setPreparingAttachments(true);
+    try {
+      const prepared = await Promise.all(
+        selectedFiles.map((file) => compressAttachment(file))
+      );
+      if (selectionId === attachmentPreparationRef.current) {
+        setEntryAttachments(prepared);
+      }
+    } catch {
+      if (selectionId === attachmentPreparationRef.current) {
+        setHistoryError(t('assetHistory.attachmentsError'));
+      }
+    } finally {
+      if (selectionId === attachmentPreparationRef.current) {
+        setPreparingAttachments(false);
+      }
+    }
+  }
+
   async function storePendingAttachments(existing = []) {
     const attachments = Array.isArray(existing) ? [...existing] : [];
-    for (const file of entryAttachmentFiles) {
-      const attachment = await compressAttachment(file);
-      await putAttachment(attachment);
-      attachments.push(attachmentMetadata(attachment));
+    const persistedIds = [];
+    try {
+      for (const attachment of entryAttachments) {
+        await putAttachment(attachment);
+        persistedIds.push(attachment.id);
+        attachments.push(attachmentMetadata(attachment));
+      }
+    } catch (error) {
+      await deleteAttachments(persistedIds);
+      throw error;
     }
     return attachments;
   }
@@ -689,6 +738,7 @@ export function AssetModal({
   async function handleSubmitHistoryEntry(e) {
     e.preventDefault();
     if (!asset || !onQuickUpdate) return;
+    if (preparingAttachments || historySubmittingRef.current) return;
     setHistoryError('');
 
     const rawAmount = parseDecimalInput(entryAmount);
@@ -844,14 +894,17 @@ export function AssetModal({
       } else {
         delete updatedEntry.note;
       }
+      historySubmittingRef.current = true;
+      setHistorySubmitting(true);
       let nextAttachments;
       try {
-        nextAttachments = await storePendingAttachments(
-          oldEntry.attachments
-        );
+        nextAttachments = await storePendingAttachments(oldEntry.attachments);
       } catch {
         setHistoryError(t('assetHistory.attachmentsError'));
         return;
+      } finally {
+        historySubmittingRef.current = false;
+        setHistorySubmitting(false);
       }
       if (nextAttachments.length > 0) {
         updatedEntry.attachments = nextAttachments;
@@ -885,6 +938,20 @@ export function AssetModal({
       setHistoryError(t('assetHistory.errorNegative'));
       return;
     }
+
+    historySubmittingRef.current = true;
+    setHistorySubmitting(true);
+    let nextAttachments;
+    try {
+      nextAttachments = await storePendingAttachments();
+    } catch {
+      setHistoryError(t('assetHistory.attachmentsError'));
+      historySubmittingRef.current = false;
+      setHistorySubmitting(false);
+      return;
+    }
+    historySubmittingRef.current = false;
+    setHistorySubmitting(false);
 
     const nextHistory = Array.isArray(asset.history) ? [...asset.history] : [];
     if (nextHistory.length === 0 && currentTotal > 0) {
@@ -956,6 +1023,8 @@ export function AssetModal({
     }
     setEntryNote('');
     setEntryDate(todayDateKey());
+    setEntryAttachments([]);
+    if (attachmentInputRef.current) attachmentInputRef.current.value = '';
   }
 
   async function handleRemoveHistoryAttachment(entry, attachment) {
@@ -1955,21 +2024,36 @@ export function AssetModal({
                   {t('assetHistory.attachmentsLabel')}
                 </label>
                 <input
+                  ref={attachmentInputRef}
                   id="hist-attachments"
                   type="file"
                   accept="image/*"
                   multiple
-                  onChange={(e) =>
-                    setEntryAttachmentFiles(
-                      Array.from(e.target.files || []).slice(0, 10)
-                    )
-                  }
+                  disabled={historySubmitting}
+                  onChange={(e) => {
+                    handleAttachmentSelection(e.target.files);
+                    e.target.value = '';
+                  }}
                 />
-                {entryAttachmentFiles.length > 0 && (
+                {preparingAttachments && (
                   <div className="field-preview-hint">
-                    {entryAttachmentFiles.map((file) => (
-                      <div key={`${file.name}-${file.size}-${file.lastModified}`}>
-                        {file.name} · {formatAttachmentSize(file.size)}
+                    {t('assetHistory.preparingAttachments')}
+                  </div>
+                )}
+                {entryAttachments.length > 0 && (
+                  <div className="field-preview-hint">
+                    {entryAttachments.map((attachment) => (
+                      <div key={attachment.id}>
+                        <div>{attachment.name}</div>
+                        <div>
+                          {t('assetHistory.originalSize', {
+                            size: formatAttachmentSize(attachment.originalSize),
+                          })}
+                          {' · '}
+                          {t('assetHistory.compressedSize', {
+                            size: formatAttachmentSize(attachment.compressedSize),
+                          })}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1991,6 +2075,7 @@ export function AssetModal({
                     className="btn btn-secondary"
                     style={{ flex: 1 }}
                     onClick={resetHistoryForm}
+                    disabled={historySubmitting}
                   >
                     {t('assetHistory.cancelEdit')}
                   </button>
@@ -1998,8 +2083,11 @@ export function AssetModal({
                     type="submit"
                     className="btn btn-primary"
                     style={{ flex: 1.4 }}
+                    disabled={preparingAttachments || historySubmitting}
                   >
-                    {t('assetHistory.submitEdit')}
+                    {historySubmitting
+                      ? t('assetHistory.savingEntry')
+                      : t('assetHistory.submitEdit')}
                   </button>
                 </div>
               ) : (
@@ -2007,8 +2095,11 @@ export function AssetModal({
                   type="submit"
                   className="btn btn-primary"
                   style={{ width: '100%' }}
+                  disabled={preparingAttachments || historySubmitting}
                 >
-                  {t('assetHistory.submitAdd')}
+                  {historySubmitting
+                    ? t('assetHistory.savingEntry')
+                    : t('assetHistory.submitAdd')}
                 </button>
               )}
             </form>
