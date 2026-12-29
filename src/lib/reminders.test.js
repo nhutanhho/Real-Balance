@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { computeTotalVnd } from './storage.js';
 import {
+  getCreditCardNotificationDetails,
   getDaysUntilDate,
   shouldNotifyCreditCardPayment,
 } from './reminders.js';
@@ -56,5 +57,38 @@ test('keeps scheduled payment amount separate from the debt net-worth balance', 
       25000
     ),
     -1000
+  );
+});
+
+test('provides card name, exact due date, and amount for notifications', () => {
+  assert.deepEqual(
+    getCreditCardNotificationDetails({
+      category: 'debt',
+      debtType: 'credit-card',
+      name: 'Visa Platinum',
+      paymentDueDate: '2026-03-14',
+      paymentAmount: '1250000',
+      currency: 'VND',
+    }),
+    {
+      cardName: 'Visa Platinum',
+      dueDate: '2026-03-14',
+      paymentAmount: 1250000,
+      currency: 'VND',
+    }
+  );
+  assert.deepEqual(
+    getCreditCardNotificationDetails({
+      category: 'debt',
+      debtType: 'credit-card',
+      institution: 'Bank',
+      paymentDueDate: '2026-03-14',
+    }),
+    {
+      cardName: 'Bank',
+      dueDate: '2026-03-14',
+      paymentAmount: null,
+      currency: 'VND',
+    }
   );
 });

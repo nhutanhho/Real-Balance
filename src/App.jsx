@@ -40,7 +40,11 @@ import {
   getWeekKey,
   makeId,
 } from './lib/format';
-import { getDaysUntilDate, shouldNotifyCreditCardPayment } from './lib/reminders';
+import {
+  getCreditCardNotificationDetails,
+  getDaysUntilDate,
+  shouldNotifyCreditCardPayment,
+} from './lib/reminders';
 import { mergeStockFeeDefaults } from './lib/stockFees';
 import {
   applyTcbsDividendEvents,
@@ -151,10 +155,31 @@ export default function App() {
       if (!shouldNotifyCreditCardPayment(asset, daysLeft, todayKey)) return;
       if (notificationAttemptRef.current.has(asset.id)) return;
 
+      const notificationDetails = getCreditCardNotificationDetails(asset);
+      if (!notificationDetails) return;
+      const notificationAmount =
+        notificationDetails.paymentAmount === null
+          ? t('paymentDue.amountNotSet')
+          : formatMoney(
+              convertCurrency(
+                notificationDetails.paymentAmount,
+                notificationDetails.currency,
+                currency,
+                usdToVnd
+              ),
+              currency
+            );
       notificationAttemptRef.current.add(asset.id);
       showPaymentNotification(
-        t('paymentDue.notificationTitle'),
-        t('paymentDue.notificationBody'),
+        t('paymentDue.notificationTitle', {
+          name:
+            notificationDetails.cardName ||
+            t('debt.type.creditCard'),
+        }),
+        t('paymentDue.notificationBody', {
+          date: formatNumericDate(notificationDetails.dueDate),
+          amount: notificationAmount,
+        }),
         asset.id
       )
         .then(() => {
@@ -186,7 +211,7 @@ export default function App() {
           showToast(t('paymentDue.notificationFailed'));
         });
     });
-  }, [assets, notificationPermission, unlocked, t]);
+  }, [assets, currency, notificationPermission, t, unlocked, usdToVnd]);
 
   useEffect(() => {
     document.documentElement.lang = language;

@@ -34,3 +34,20 @@ export function shouldNotifyCreditCardPayment(asset, daysLeft, todayKey) {
     asset.lastPaymentNotificationDate !== todayKey
   );
 }
+
+export function getCreditCardNotificationDetails(asset) {
+  if (!asset || asset.category !== 'debt' || asset.debtType !== 'credit-card') {
+    return null;
+  }
+  const paymentAmount =
+    asset.paymentAmount == null ? null : Number(asset.paymentAmount);
+  return {
+    cardName: String(asset.name || asset.institution || '').trim(),
+    dueDate: asset.paymentDueDate || '',
+    paymentAmount:
+      Number.isFinite(paymentAmount) && paymentAmount >= 0
+        ? paymentAmount
+        : null,
+    currency: asset.currency || 'VND',
+  };
+}
