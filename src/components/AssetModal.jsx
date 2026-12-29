@@ -25,6 +25,7 @@ import {
   todayDateKey,
 } from '../lib/format';
 import { resolveGoldPriceType } from '../lib/storage';
+import { getStockFeeDefaults } from '../lib/stockFees';
 import { CategoryIcon } from './CategoryIcon';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -100,6 +101,7 @@ export function AssetModal({
   defaultCategory = 'bank',
   displayCurrency,
   usdToVnd,
+  stockFeeDefaults = {},
   t,
   onSave,
   onQuickUpdate,
@@ -141,6 +143,10 @@ export function AssetModal({
 
   const openKeyRef = useRef('');
   const historyFormRef = useRef(null);
+  const currentStockFeeDefaults =
+    asset?.category === 'stocks'
+      ? getStockFeeDefaults(stockFeeDefaults, asset.symbol)
+      : getStockFeeDefaults(stockFeeDefaults, '');
 
   useEffect(() => {
     if (!open) {
@@ -162,9 +168,21 @@ export function AssetModal({
       setEntryAmount('');
       setEntryDate(todayDateKey());
       setEntryNote('');
-      setEntryBuyFeeRate('');
-      setEntrySellFeeRate('');
-      setEntrySellTaxRate('');
+      setEntryBuyFeeRate(
+        currentStockFeeDefaults.buyFeeRate != null
+          ? String(currentStockFeeDefaults.buyFeeRate)
+          : ''
+      );
+      setEntrySellFeeRate(
+        currentStockFeeDefaults.sellFeeRate != null
+          ? String(currentStockFeeDefaults.sellFeeRate)
+          : ''
+      );
+      setEntrySellTaxRate(
+        currentStockFeeDefaults.sellTaxRate != null
+          ? String(currentStockFeeDefaults.sellTaxRate)
+          : ''
+      );
       setEntryUnitPrice(
         asset?.unitPrice != null && Number(asset.unitPrice) > 0
           ? String(asset.unitPrice)
@@ -208,7 +226,7 @@ export function AssetModal({
       setPaymentAmount('');
       setNote('');
     }
-  }, [open, asset, defaultCategory]);
+  }, [open, asset, defaultCategory, currentStockFeeDefaults]);
 
   const timeline = useMemo(
     () => buildHistoryTimeline(asset?.history),
@@ -460,7 +478,7 @@ export function AssetModal({
     onSave(saved);
   }
 
-  function resetHistoryForm() {
+  function resetHistoryForm(feeDefaults = currentStockFeeDefaults) {
     setEditingEntryId(null);
     setHistoryError('');
     setEntryType('add');
@@ -468,9 +486,15 @@ export function AssetModal({
     setEntryAmount('');
     setEntryDate(todayDateKey());
     setEntryNote('');
-    setEntryBuyFeeRate('');
-    setEntrySellFeeRate('');
-    setEntrySellTaxRate('');
+    setEntryBuyFeeRate(
+      feeDefaults.buyFeeRate != null ? String(feeDefaults.buyFeeRate) : ''
+    );
+    setEntrySellFeeRate(
+      feeDefaults.sellFeeRate != null ? String(feeDefaults.sellFeeRate) : ''
+    );
+    setEntrySellTaxRate(
+      feeDefaults.sellTaxRate != null ? String(feeDefaults.sellTaxRate) : ''
+    );
     setEntryUnitPrice(
       asset?.unitPrice != null && Number(asset.unitPrice) > 0
         ? String(asset.unitPrice)
@@ -564,6 +588,23 @@ export function AssetModal({
           : rawPriceInput
         : 0;
     const hasValidPrice = !assetIsBalanceMode && computedUnitPrice > 0;
+    const feeDefaultsUpdate = (() => {
+      if (asset.category !== 'stocks' || !asset.symbol?.trim()) return null;
+
+      const rates = {};
+      if (entryType === 'add' && entryBuyFeeRate.trim()) {
+        rates.buyFeeRate = buyFeeRate;
+      }
+      if (entryType === 'remove' && entrySellFeeRate.trim()) {
+        rates.sellFeeRate = sellFeeRate;
+      }
+      if (entryType === 'remove' && entrySellTaxRate.trim()) {
+        rates.sellTaxRate = sellTaxRate;
+      }
+      return Object.keys(rates).length
+        ? { symbol: asset.symbol, rates }
+        : null;
+    })();
 
     if (editingEntryId) {
       const currentHistory = Array.isArray(asset.history) ? asset.history : [];
@@ -620,8 +661,11 @@ export function AssetModal({
         updatedAt: nowIso,
       };
 
-      onQuickUpdate(updated, 'updated');
-      resetHistoryForm();
+      onQuickUpdate(updated, 'updated', feeDefaultsUpdate);
+      resetHistoryForm({
+        ...currentStockFeeDefaults,
+        ...feeDefaultsUpdate?.rates,
+      });
       return;
     }
 
@@ -676,7 +720,7 @@ export function AssetModal({
       updatedAt: nowIso,
     };
 
-    onQuickUpdate(updated, 'added');
+    onQuickUpdate(updated, 'added', feeDefaultsUpdate);
     setEntryAmount('');
     if (priceInputMode === 'total') {
       setEntryUnitPrice('');
@@ -1356,11 +1400,6 @@ export function AssetModal({
                     type="button"
                     className={entryType === 'add' ? 'active' : ''}
                     onClick={() => {
-                      if (entryType !== 'add') {
-                        setEntryBuyFeeRate('');
-                        setEntrySellFeeRate('');
-                        setEntrySellTaxRate('');
-                      }
                       setEntryType('add');
                       setHistoryError('');
                     }}
@@ -1371,11 +1410,6 @@ export function AssetModal({
                     type="button"
                     className={entryType === 'remove' ? 'active' : ''}
                     onClick={() => {
-                      if (entryType !== 'remove') {
-                        setEntryBuyFeeRate('');
-                        setEntrySellFeeRate('');
-                        setEntrySellTaxRate('');
-                      }
                       setEntryType('remove');
                       setHistoryError('');
                     }}

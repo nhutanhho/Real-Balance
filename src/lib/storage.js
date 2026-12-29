@@ -183,6 +183,7 @@ export function buildDemoState() {
       okxLastSyncedAt: null,
       autoWeeklySnapshot: true,
       lastAutoSnapshotWeek: null,
+      stockFeeDefaults: {},
     },
   };
 }
@@ -209,6 +210,7 @@ export function buildEmptyState(currentSettings = {}) {
           ? currentSettings.autoWeeklySnapshot
           : true,
       lastAutoSnapshotWeek: null,
+      stockFeeDefaults: currentSettings.stockFeeDefaults || {},
     },
   };
 }
@@ -221,6 +223,7 @@ export function loadState() {
     if (!parsed || !Array.isArray(parsed.assets)) {
       return buildDemoState();
     }
+    const savedSettings = parsed.settings || {};
     return {
       assets: parsed.assets,
       snapshots: Array.isArray(parsed.snapshots) ? parsed.snapshots : [],
@@ -239,7 +242,13 @@ export function loadState() {
         okxLastSyncedAt: null,
         autoWeeklySnapshot: true,
         lastAutoSnapshotWeek: null,
-        ...(parsed.settings || {}),
+        ...savedSettings,
+        stockFeeDefaults:
+          savedSettings.stockFeeDefaults &&
+          typeof savedSettings.stockFeeDefaults === 'object' &&
+          !Array.isArray(savedSettings.stockFeeDefaults)
+            ? savedSettings.stockFeeDefaults
+            : {},
       },
     };
   } catch {

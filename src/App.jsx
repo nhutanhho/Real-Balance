@@ -41,6 +41,7 @@ import {
   makeId,
 } from './lib/format';
 import { getDaysUntilDate, shouldNotifyCreditCardPayment } from './lib/reminders';
+import { mergeStockFeeDefaults } from './lib/stockFees';
 import { createTranslator, LANGUAGES } from './lib/i18n';
 import {
   buildDemoState,
@@ -542,11 +543,26 @@ export default function App() {
     showToast(editingAsset ? t('toast.updated') : t('toast.added'));
   }
 
-  function handleQuickUpdateAsset(updated, action) {
-    setState((prev) => ({
-      ...prev,
-      assets: prev.assets.map((a) => (a.id === updated.id ? updated : a)),
-    }));
+  function handleQuickUpdateAsset(updated, action, stockFeeDefaultsUpdate) {
+    setState((prev) => {
+      const next = {
+        ...prev,
+        assets: prev.assets.map((a) => (a.id === updated.id ? updated : a)),
+      };
+      if (!stockFeeDefaultsUpdate?.symbol) return next;
+
+      return {
+        ...next,
+        settings: {
+          ...prev.settings,
+          stockFeeDefaults: mergeStockFeeDefaults(
+            prev.settings.stockFeeDefaults,
+            stockFeeDefaultsUpdate.symbol,
+            stockFeeDefaultsUpdate.rates
+          ),
+        },
+      };
+    });
     setEditingAsset(updated);
     if (action === 'added') {
       showToast(t('toast.historyAdded'));
@@ -2392,6 +2408,7 @@ export default function App() {
         defaultCategory={defaultModalCategory}
         displayCurrency={currency}
         usdToVnd={usdToVnd}
+        stockFeeDefaults={settings.stockFeeDefaults}
         t={t}
         onSave={handleSaveAsset}
         onQuickUpdate={handleQuickUpdateAsset}

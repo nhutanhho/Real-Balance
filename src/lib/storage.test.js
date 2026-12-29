@@ -5,7 +5,51 @@ import {
   getAssetCostBasis,
   getAssetPnL,
 } from './format.js';
-import { fetchLiveGoldPrices, resolveGoldPriceType } from './storage.js';
+import {
+  buildEmptyState,
+  fetchLiveGoldPrices,
+  loadState,
+  resolveGoldPriceType,
+  saveState,
+} from './storage.js';
+
+test('persists stock fee defaults in app settings and supports older saved data', () => {
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'localStorage'
+  );
+  const data = new Map();
+  let savedKey = '';
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem(key) {
+        return data.get(key) ?? null;
+      },
+      setItem(key, value) {
+        savedKey = key;
+        data.set(key, value);
+      },
+    },
+  });
+
+  try {
+    const defaults = {
+      FPT: { buyFeeRate: 0.15, sellFeeRate: 0.2, sellTaxRate: 0.1 },
+    };
+    saveState(buildEmptyState({ stockFeeDefaults: defaults }));
+    assert.deepEqual(loadState().settings.stockFeeDefaults, defaults);
+
+    data.set(savedKey, JSON.stringify({ assets: [], settings: {} }));
+    assert.deepEqual(loadState().settings.stockFeeDefaults, {});
+  } finally {
+    if (!originalLocalStorage) {
+      delete globalThis.localStorage;
+    } else {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    }
+  }
+});
 
 test('includes stock purchase costs and deducts sale fees and tax from realized P&L', () => {
   const asset = {
