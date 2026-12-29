@@ -130,6 +130,9 @@ export function AssetModal({
   const [entryAmount, setEntryAmount] = useState('');
   const [entryDate, setEntryDate] = useState(() => todayDateKey());
   const [entryUnitPrice, setEntryUnitPrice] = useState('');
+  const [entryBuyFeeRate, setEntryBuyFeeRate] = useState('');
+  const [entrySellFeeRate, setEntrySellFeeRate] = useState('');
+  const [entrySellTaxRate, setEntrySellTaxRate] = useState('');
   const [priceInputMode, setPriceInputMode] = useState('unit');
   const [entryNote, setEntryNote] = useState('');
   const [historyError, setHistoryError] = useState('');
@@ -159,6 +162,9 @@ export function AssetModal({
       setEntryAmount('');
       setEntryDate(todayDateKey());
       setEntryNote('');
+      setEntryBuyFeeRate('');
+      setEntrySellFeeRate('');
+      setEntrySellTaxRate('');
       setEntryUnitPrice(
         asset?.unitPrice != null && Number(asset.unitPrice) > 0
           ? String(asset.unitPrice)
@@ -462,6 +468,9 @@ export function AssetModal({
     setEntryAmount('');
     setEntryDate(todayDateKey());
     setEntryNote('');
+    setEntryBuyFeeRate('');
+    setEntrySellFeeRate('');
+    setEntrySellTaxRate('');
     setEntryUnitPrice(
       asset?.unitPrice != null && Number(asset.unitPrice) > 0
         ? String(asset.unitPrice)
@@ -493,6 +502,15 @@ export function AssetModal({
     setPriceInputMode('unit');
     setEntryAmount(String(Math.abs(delta)));
     setEntryDate(entry.date || todayDateKey());
+    setEntryBuyFeeRate(
+      entry.buyFeeRate != null ? String(entry.buyFeeRate) : ''
+    );
+    setEntrySellFeeRate(
+      entry.sellFeeRate != null ? String(entry.sellFeeRate) : ''
+    );
+    setEntrySellTaxRate(
+      entry.sellTaxRate != null ? String(entry.sellTaxRate) : ''
+    );
     setEntryUnitPrice(
       entry.unitPrice != null && Number(entry.unitPrice) > 0
         ? String(entry.unitPrice)
@@ -510,6 +528,21 @@ export function AssetModal({
     const rawAmount = parseDecimalInput(entryAmount);
     if (Number.isNaN(rawAmount) || rawAmount <= 0) {
       setHistoryError(t('assetHistory.errorAmount'));
+      return;
+    }
+
+    const buyFeeRate = parseDecimalInput(entryBuyFeeRate);
+    const sellFeeRate = parseDecimalInput(entrySellFeeRate);
+    const sellTaxRate = parseDecimalInput(entrySellTaxRate);
+    const hasInvalidStockRate =
+      asset.category === 'stocks' &&
+      (entryType === 'add'
+        ? buyFeeRate > 100
+        : sellFeeRate > 100 ||
+          sellTaxRate > 100 ||
+          sellFeeRate + sellTaxRate > 100);
+    if (hasInvalidStockRate) {
+      setHistoryError(t('assetHistory.errorRate'));
       return;
     }
 
@@ -552,6 +585,17 @@ export function AssetModal({
         date: entryDate || todayDateKey(),
         delta: signedDelta,
       };
+      delete updatedEntry.buyFeeRate;
+      delete updatedEntry.sellFeeRate;
+      delete updatedEntry.sellTaxRate;
+      if (asset.category === 'stocks') {
+        if (entryType === 'add' && buyFeeRate > 0) {
+          updatedEntry.buyFeeRate = buyFeeRate;
+        } else if (entryType === 'remove') {
+          if (sellFeeRate > 0) updatedEntry.sellFeeRate = sellFeeRate;
+          if (sellTaxRate > 0) updatedEntry.sellTaxRate = sellTaxRate;
+        }
+      }
       if (hasValidPrice) {
         updatedEntry.unitPrice = computedUnitPrice;
       } else {
@@ -606,6 +650,19 @@ export function AssetModal({
       date: entryDate || todayDateKey(),
       delta: signedDelta,
       ...(hasValidPrice ? { unitPrice: computedUnitPrice } : {}),
+      ...(asset.category === 'stocks' && entryType === 'add' && buyFeeRate > 0
+        ? { buyFeeRate }
+        : {}),
+      ...(asset.category === 'stocks' &&
+      entryType === 'remove' &&
+      sellFeeRate > 0
+        ? { sellFeeRate }
+        : {}),
+      ...(asset.category === 'stocks' &&
+      entryType === 'remove' &&
+      sellTaxRate > 0
+        ? { sellTaxRate }
+        : {}),
       ...(entryNote.trim() ? { note: entryNote.trim() } : {}),
       createdAt: nowIso,
     });
@@ -1299,6 +1356,11 @@ export function AssetModal({
                     type="button"
                     className={entryType === 'add' ? 'active' : ''}
                     onClick={() => {
+                      if (entryType !== 'add') {
+                        setEntryBuyFeeRate('');
+                        setEntrySellFeeRate('');
+                        setEntrySellTaxRate('');
+                      }
                       setEntryType('add');
                       setHistoryError('');
                     }}
@@ -1309,6 +1371,11 @@ export function AssetModal({
                     type="button"
                     className={entryType === 'remove' ? 'active' : ''}
                     onClick={() => {
+                      if (entryType !== 'remove') {
+                        setEntryBuyFeeRate('');
+                        setEntrySellFeeRate('');
+                        setEntrySellTaxRate('');
+                      }
                       setEntryType('remove');
                       setHistoryError('');
                     }}
@@ -1397,6 +1464,70 @@ export function AssetModal({
                 </div>
               )}
 
+              {asset.category === 'stocks' && (
+                <div className="field-row">
+                  {entryType === 'add' ? (
+                    <div className="field" style={{ gridColumn: '1 / -1' }}>
+                      <label htmlFor="hist-buy-fee">
+                        {t('assetHistory.buyFeeRate')}
+                      </label>
+                      <input
+                        id="hist-buy-fee"
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder="0"
+                        value={entryBuyFeeRate}
+                        onChange={(e) =>
+                          setEntryBuyFeeRate(
+                            sanitizeDecimalInput(e.target.value)
+                          )
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="field">
+                        <label htmlFor="hist-sell-fee">
+                          {t('assetHistory.sellFeeRate')}
+                        </label>
+                        <input
+                          id="hist-sell-fee"
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          placeholder="0"
+                          value={entrySellFeeRate}
+                          onChange={(e) =>
+                            setEntrySellFeeRate(
+                              sanitizeDecimalInput(e.target.value)
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="hist-sell-tax">
+                          {t('assetHistory.sellTaxRate')}
+                        </label>
+                        <input
+                          id="hist-sell-tax"
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          placeholder="0"
+                          value={entrySellTaxRate}
+                          onChange={(e) =>
+                            setEntrySellTaxRate(
+                              sanitizeDecimalInput(e.target.value)
+                            )
+                          }
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
               <div className="field">
                 <input
                   id="hist-note"
@@ -1459,6 +1590,40 @@ export function AssetModal({
                     metaParts.push(
                       formatMoney(entry.unitPrice, asset.currency || 'VND')
                     );
+                  }
+                  if (asset.category === 'stocks') {
+                    const isBuy = (Number(entry.delta) || 0) > 0;
+                    const transactionValue =
+                      Math.abs(Number(entry.delta) || 0) *
+                      (Number(entry.unitPrice) || 0);
+                    const feeRate = isBuy
+                      ? Number(entry.buyFeeRate)
+                      : Number(entry.sellFeeRate);
+                    const taxRate = Number(entry.sellTaxRate);
+                    if (feeRate > 0) {
+                      metaParts.push(
+                        `${t(isBuy ? 'assetHistory.buyFeeRateShort' : 'assetHistory.sellFeeRateShort')}${
+                          transactionValue > 0
+                            ? ` ${formatMoney(
+                                (transactionValue * feeRate) / 100,
+                                asset.currency || 'VND'
+                              )}`
+                            : ''
+                        } (${formatNumber(feeRate, 2)}%)`
+                      );
+                    }
+                    if (taxRate > 0) {
+                      metaParts.push(
+                        `${t('assetHistory.sellTaxRateShort')}${
+                          transactionValue > 0
+                            ? ` ${formatMoney(
+                                (transactionValue * taxRate) / 100,
+                                asset.currency || 'VND'
+                              )}`
+                            : ''
+                        } (${formatNumber(taxRate, 2)}%)`
+                      );
+                    }
                   }
                   if (entry.note) {
                     metaParts.push(entry.note);

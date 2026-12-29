@@ -184,7 +184,9 @@ export function getAssetCostBasis(asset) {
 
     if (d > 0) {
       if (p > 0) {
-        poolCost += d * p;
+        const buyFeeRate =
+          asset.category === 'stocks' ? Number(entry.buyFeeRate) || 0 : 0;
+        poolCost += d * p * (1 + buyFeeRate / 100);
         qty = roundAmount(qty + d);
         hasCostHistory = true;
       }
@@ -193,7 +195,14 @@ export function getAssetCostBasis(asset) {
       const avgNow = poolCost / qty;
       const matchedQty = Math.min(sellQty, qty);
       if (p > 0) {
-        realizedProfit += matchedQty * (p - avgNow);
+        const grossProceeds = sellQty * p;
+        const sellFeeRate =
+          asset.category === 'stocks' ? Number(entry.sellFeeRate) || 0 : 0;
+        const sellTaxRate =
+          asset.category === 'stocks' ? Number(entry.sellTaxRate) || 0 : 0;
+        realizedProfit +=
+          matchedQty * (p - avgNow) -
+          (grossProceeds * (sellFeeRate + sellTaxRate)) / 100;
         hasRealized = true;
       }
       qty = roundAmount(qty - matchedQty);

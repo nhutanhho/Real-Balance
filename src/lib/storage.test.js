@@ -1,7 +1,101 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildHistoricalNetWorthPoints } from './format.js';
+import {
+  buildHistoricalNetWorthPoints,
+  getAssetCostBasis,
+  getAssetPnL,
+} from './format.js';
 import { fetchLiveGoldPrices, resolveGoldPriceType } from './storage.js';
+
+test('includes stock purchase costs and deducts sale fees and tax from realized P&L', () => {
+  const asset = {
+    category: 'stocks',
+    quantity: 6,
+    unitPrice: 110,
+    history: [
+      {
+        date: '2025-01-01',
+        delta: 10,
+        unitPrice: 100,
+        buyFeeRate: 2,
+      },
+      {
+        date: '2025-01-02',
+        delta: -4,
+        unitPrice: 120,
+        sellFeeRate: 1,
+        sellTaxRate: 0.1,
+      },
+    ],
+  };
+
+  const costBasis = getAssetCostBasis(asset);
+  const pnl = getAssetPnL(asset);
+
+  assert.equal(costBasis.poolCost, 612);
+  assert.equal(costBasis.avgBuyPrice, 102);
+  assert.ok(Math.abs(costBasis.realizedProfit - 66.72) < 1e-9);
+  assert.equal(pnl.costBasis, 612);
+  assert.equal(pnl.profit, 48);
+  assert.ok(Math.abs(pnl.totalProfit - 114.72) < 1e-9);
+});
+
+test('treats stock histories without fee rates as zero-cost transactions', () => {
+  const asset = {
+    category: 'stocks',
+    quantity: 2,
+    unitPrice: 120,
+    history: [
+      { date: '2025-01-01', delta: 5, unitPrice: 100 },
+      { date: '2025-01-02', delta: -3, unitPrice: 120 },
+    ],
+  };
+
+  const costBasis = getAssetCostBasis(asset);
+  assert.equal(costBasis.poolCost, 200);
+  assert.equal(costBasis.realizedProfit, 60);
+});
+
+test('deducts sale costs from the full gross sale value', () => {
+  const costBasis = getAssetCostBasis({
+    category: 'stocks',
+    quantity: 0,
+    unitPrice: 120,
+    history: [
+      { date: '2025-01-01', delta: 1, unitPrice: 100 },
+      {
+        date: '2025-01-02',
+        delta: -2,
+        unitPrice: 120,
+        sellFeeRate: 1,
+        sellTaxRate: 0.1,
+      },
+    ],
+  });
+
+  assert.ok(Math.abs(costBasis.realizedProfit - 17.36) < 1e-9);
+});
+
+test('does not apply stock fee rates to other quantity-based assets', () => {
+  const costBasis = getAssetCostBasis({
+    category: 'crypto',
+    quantity: 0.5,
+    unitPrice: 120,
+    history: [
+      { date: '2025-01-01', delta: 1, unitPrice: 100, buyFeeRate: 10 },
+      {
+        date: '2025-01-02',
+        delta: -0.5,
+        unitPrice: 120,
+        sellFeeRate: 20,
+        sellTaxRate: 50,
+      },
+    ],
+  });
+
+  assert.equal(costBasis.poolCost, 50);
+  assert.equal(costBasis.realizedProfit, 10);
+});
 
 test('builds historical net worth from asset histories and current untracked values', () => {
   const points = buildHistoricalNetWorthPoints(
