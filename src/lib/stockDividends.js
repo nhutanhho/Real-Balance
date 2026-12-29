@@ -392,6 +392,11 @@ export function applyTcbsDividendEvents(
           delta: 0,
           type: 'stock-dividend-cash',
           cashDividendAmount,
+          cashDividendTaxRate: 5,
+          cashDividendTaxAmount: Math.round(cashDividendAmount * 0.05),
+          cashDividendNetAmount: Math.round(
+            cashDividendAmount - cashDividendAmount * 0.05
+          ),
           cashPerShare: event.cashPerShare,
           cashDividendRatePercent: event.cashDividendRatePercent,
           ...sourceMetadata,

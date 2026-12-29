@@ -5,7 +5,10 @@ import {
   fetchTcbsDividendEvents,
   parseTcbsDividendEvent,
 } from './stockDividends.js';
-import { getAssetCostBasis } from './format.js';
+import {
+  getAssetCostBasis,
+  getCashDividendBreakdown,
+} from './format.js';
 
 test('parses share and cash dividend details while rejecting rights issues', () => {
   const stockDividend = parseTcbsDividendEvent('FPT', {
@@ -234,8 +237,24 @@ test('deducts TCBS cash dividends from cost basis using pre-ex-right holdings', 
   assert.equal(dividendEntry.date, '2026-11-13');
   assert.equal(dividendEntry.eligibleShares, 100);
   assert.equal(dividendEntry.cashDividendAmount, 524000);
+  assert.equal(dividendEntry.cashDividendTaxRate, 5);
+  assert.equal(dividendEntry.cashDividendTaxAmount, 26200);
+  assert.equal(dividendEntry.cashDividendNetAmount, 497800);
   assert.equal(dividendEntry.cashDividendRatePercent, 52.4);
   assert.equal(getAssetCostBasis(updatedAsset).poolCost, 3006000);
+  assert.deepEqual(getCashDividendBreakdown(dividendEntry), {
+    gross: 524000,
+    taxRate: 5,
+    tax: 26200,
+    net: 497800,
+  });
+  assert.deepEqual(
+    getCashDividendBreakdown({
+      type: 'stock-dividend-cash',
+      cashDividendAmount: 100,
+    }),
+    { gross: 100, taxRate: 0, tax: 0, net: 100 }
+  );
 });
 
 test('fetches TCBS corporate events by normalized ticker', async () => {
@@ -328,6 +347,8 @@ test('falls back to VNDirect cash events when TCBS cannot be reached', async () 
     assert.equal(result.addedCount, 1);
     assert.equal(result.assets[0].history.at(-1).source, 'vndirect');
     assert.equal(result.assets[0].history.at(-1).cashDividendAmount, 524000);
+    assert.equal(result.assets[0].history.at(-1).cashDividendTaxRate, 5);
+    assert.equal(result.assets[0].history.at(-1).cashDividendNetAmount, 497800);
     assert.equal(getAssetCostBasis(result.assets[0]).poolCost, 3006000);
   } finally {
     globalThis.fetch = originalFetch;

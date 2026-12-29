@@ -16,6 +16,7 @@ import {
   formatSignedMoney,
   formatSignedPercent,
   getAssetCostBasis,
+  getCashDividendBreakdown,
   getAssetNativeValue,
   getAssetPnL,
   makeId,
@@ -135,6 +136,8 @@ export function AssetModal({
   const [entryBuyFeeRate, setEntryBuyFeeRate] = useState('');
   const [entrySellFeeRate, setEntrySellFeeRate] = useState('');
   const [entrySellTaxRate, setEntrySellTaxRate] = useState('');
+  const [entryCashDividendTaxRate, setEntryCashDividendTaxRate] =
+    useState('');
   const [priceInputMode, setPriceInputMode] = useState('unit');
   const [entryNote, setEntryNote] = useState('');
   const [historyError, setHistoryError] = useState('');
@@ -183,6 +186,7 @@ export function AssetModal({
           ? String(currentStockFeeDefaults.sellTaxRate)
           : ''
       );
+      setEntryCashDividendTaxRate('');
       setEntryUnitPrice(
         asset?.unitPrice != null && Number(asset.unitPrice) > 0
           ? String(asset.unitPrice)
@@ -242,20 +246,21 @@ export function AssetModal({
   const costBasisInfo = useMemo(() => getAssetCostBasis(asset), [asset]);
   const avgBuyPrice = costBasisInfo?.avgBuyPrice ?? null;
   const historyPnL = useMemo(() => getAssetPnL(asset), [asset]);
-  const cashDividendTotal = useMemo(
+  const cashDividendTotals = useMemo(
     () =>
       asset?.category === 'stocks'
         ? (Array.isArray(asset.history) ? asset.history : []).reduce(
-            (total, entry) =>
-              entry.type === 'stock-dividend-cash'
-                ? total +
-                  (Number(entry.cashDividendAmount) ||
-                    Number(entry.dividendAmount) ||
-                    0)
-                : total,
-            0
+            (totals, entry) => {
+              const breakdown = getCashDividendBreakdown(entry);
+              return {
+                gross: totals.gross + breakdown.gross,
+                tax: totals.tax + breakdown.tax,
+                net: totals.net + breakdown.net,
+              };
+            },
+            { gross: 0, tax: 0, net: 0 }
           )
-        : 0,
+        : { gross: 0, tax: 0, net: 0 },
     [asset]
   );
 
@@ -511,6 +516,7 @@ export function AssetModal({
     setEntrySellTaxRate(
       feeDefaults.sellTaxRate != null ? String(feeDefaults.sellTaxRate) : ''
     );
+    setEntryCashDividendTaxRate('');
     setEntryUnitPrice(
       asset?.unitPrice != null && Number(asset.unitPrice) > 0
         ? String(asset.unitPrice)
@@ -573,6 +579,11 @@ export function AssetModal({
     setEntrySellTaxRate(
       entry.sellTaxRate != null ? String(entry.sellTaxRate) : ''
     );
+    setEntryCashDividendTaxRate(
+      entry.cashDividendTaxRate != null
+        ? String(entry.cashDividendTaxRate)
+        : '0'
+    );
     setEntryUnitPrice(
       entry.unitPrice != null && Number(entry.unitPrice) > 0
         ? String(entry.unitPrice)
@@ -596,6 +607,27 @@ export function AssetModal({
     const buyFeeRate = parseDecimalInput(entryBuyFeeRate);
     const sellFeeRate = parseDecimalInput(entrySellFeeRate);
     const sellTaxRate = parseDecimalInput(entrySellTaxRate);
+    const cashDividendTaxRate =
+      entryType === 'dividend-cash'
+        ? parseDecimalInput(entryCashDividendTaxRate)
+        : 0;
+    if (
+      entryType === 'dividend-cash' &&
+      (Number.isNaN(cashDividendTaxRate) ||
+        cashDividendTaxRate < 0 ||
+        cashDividendTaxRate > 100)
+    ) {
+      setHistoryError(t('assetHistory.errorRate'));
+      return;
+    }
+    const cashDividendTaxAmount =
+      entryType === 'dividend-cash'
+        ? Math.round(rawAmount * cashDividendTaxRate / 100)
+        : 0;
+    const cashDividendNetAmount =
+      entryType === 'dividend-cash'
+        ? Math.round(rawAmount - cashDividendTaxAmount)
+        : 0;
     const hasInvalidStockRate =
       asset.category === 'stocks' &&
       (entryType === 'add'
@@ -683,6 +715,9 @@ export function AssetModal({
       };
       delete updatedEntry.type;
       delete updatedEntry.cashDividendAmount;
+      delete updatedEntry.cashDividendTaxRate;
+      delete updatedEntry.cashDividendTaxAmount;
+      delete updatedEntry.cashDividendNetAmount;
       delete updatedEntry.bonusShares;
       delete updatedEntry.buyFeeRate;
       delete updatedEntry.sellFeeRate;
@@ -690,6 +725,9 @@ export function AssetModal({
       if (isStockCashDividend) {
         updatedEntry.type = 'stock-dividend-cash';
         updatedEntry.cashDividendAmount = rawAmount;
+        updatedEntry.cashDividendTaxRate = cashDividendTaxRate;
+        updatedEntry.cashDividendTaxAmount = cashDividendTaxAmount;
+        updatedEntry.cashDividendNetAmount = cashDividendNetAmount;
         delete updatedEntry.unitPrice;
       } else if (isStockBonusShares) {
         updatedEntry.type = 'stock-bonus';
@@ -777,6 +815,9 @@ export function AssetModal({
         ? {
             type: 'stock-dividend-cash',
             cashDividendAmount: rawAmount,
+            cashDividendTaxRate,
+            cashDividendTaxAmount,
+            cashDividendNetAmount,
           }
         : {}),
       ...(isStockBonusShares
@@ -1384,7 +1425,7 @@ export function AssetModal({
                   </div>
                 )}
               </div>
-              {cashDividendTotal > 0 && (
+              {cashDividendTotals.gross > 0 && (
                 <div className="history-summary-row history-summary-divider">
                   <div>
                     <div className="history-summary-label">
@@ -1395,7 +1436,39 @@ export function AssetModal({
                       style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
                     >
                       {formatSignedMoney(
-                        cashDividendTotal,
+                        cashDividendTotals.gross,
+                        asset.currency || 'VND'
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div className="history-summary-label">
+                      {t('assetHistory.cashDividendTaxTotal')}
+                    </div>
+                    <div
+                      className="tabular pnl-neg"
+                      style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
+                    >
+                      {formatSignedMoney(
+                        -cashDividendTotals.tax,
+                        asset.currency || 'VND'
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {cashDividendTotals.net > 0 && (
+                <div className="history-summary-row history-summary-divider">
+                  <div>
+                    <div className="history-summary-label">
+                      {t('assetHistory.cashDividendNetTotal')}
+                    </div>
+                    <div
+                      className="tabular pnl-pos"
+                      style={{ fontSize: 14, fontWeight: 700, marginTop: 3 }}
+                    >
+                      {formatSignedMoney(
+                        cashDividendTotals.net,
                         asset.currency || 'VND'
                       )}
                     </div>
@@ -1541,6 +1614,7 @@ export function AssetModal({
                         onClick={() => {
                           setEntryType('dividend-cash');
                           setEntryUnitPrice('');
+                          setEntryCashDividendTaxRate('5');
                           setHistoryError('');
                         }}
                       >
@@ -1595,6 +1669,45 @@ export function AssetModal({
                   />
                 </div>
               </div>
+
+              {entryType === 'dividend-cash' && (
+                <div className="field">
+                  <label htmlFor="hist-cash-dividend-tax">
+                    {t('assetHistory.cashDividendTaxRate')}
+                  </label>
+                  <input
+                    id="hist-cash-dividend-tax"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="5"
+                    value={entryCashDividendTaxRate}
+                    onChange={(e) =>
+                      setEntryCashDividendTaxRate(
+                        sanitizeDecimalInput(e.target.value)
+                      )
+                    }
+                  />
+                  {parseDecimalInput(entryAmount) > 0 && (
+                    <div className="field-preview-hint tabular">
+                      {t('assetHistory.cashDividendNetPreview', {
+                        value: formatMoney(
+                          Math.max(
+                            0,
+                            Math.round(
+                              parseDecimalInput(entryAmount) -
+                                parseDecimalInput(entryAmount) *
+                                  (parseDecimalInput(entryCashDividendTaxRate) || 0) /
+                                  100
+                            )
+                          ),
+                          asset.currency || 'VND'
+                        ),
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {!assetIsBalanceMode &&
                 entryType !== 'dividend-cash' &&
@@ -1770,11 +1883,22 @@ export function AssetModal({
                   const isEditingEntry = editingEntryId === entry.id;
                   const metaParts = [];
                   if (entry.type === 'stock-dividend-cash') {
+                    const dividend = getCashDividendBreakdown(entry);
                     metaParts.push(
                       `${t('assetHistory.typeCashDividend')}: ${formatMoney(
-                        Number(entry.cashDividendAmount) ||
-                          Number(entry.dividendAmount) ||
-                          0,
+                        dividend.gross,
+                        asset.currency || 'VND'
+                      )}`
+                    );
+                    metaParts.push(
+                      `${t('assetHistory.cashDividendTax')}: ${formatMoney(
+                        dividend.tax,
+                        asset.currency || 'VND'
+                      )} (${formatNumber(dividend.taxRate, 2)}%)`
+                    );
+                    metaParts.push(
+                      `${t('assetHistory.cashDividendNet')}: ${formatMoney(
+                        dividend.net,
                         asset.currency || 'VND'
                       )}`
                     );
@@ -1839,9 +1963,7 @@ export function AssetModal({
                           >
                             {entry.type === 'stock-dividend-cash'
                               ? formatSignedMoney(
-                                  Number(entry.cashDividendAmount) ||
-                                    Number(entry.dividendAmount) ||
-                                    0,
+                                  getCashDividendBreakdown(entry).net,
                                   asset.currency || 'VND'
                                 )
                               : `${isPos ? '+' : '−'}${formatHistoryValue(

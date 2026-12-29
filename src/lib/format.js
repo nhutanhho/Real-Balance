@@ -161,6 +161,34 @@ export function buildHistoricalNetWorthPoints(
   });
 }
 
+export function getCashDividendBreakdown(entry) {
+  if (!entry || entry.type !== 'stock-dividend-cash') {
+    return { gross: 0, taxRate: 0, tax: 0, net: 0 };
+  }
+
+  const gross =
+    Number(entry.cashDividendAmount) ||
+    Number(entry.dividendAmount) ||
+    0;
+  const storedTaxRate = Number(entry.cashDividendTaxRate);
+  const taxRate =
+    Number.isFinite(storedTaxRate) && storedTaxRate >= 0
+      ? storedTaxRate
+      : 0;
+  const storedTax = Number(entry.cashDividendTaxAmount);
+  const tax =
+    gross > 0 && Number.isFinite(storedTax) && storedTax >= 0
+      ? storedTax
+      : Math.round(gross * taxRate / 100);
+  const storedNet = Number(entry.cashDividendNetAmount);
+  const net =
+    gross > 0 && Number.isFinite(storedNet) && storedNet >= 0
+      ? storedNet
+      : Math.round(gross - tax);
+
+  return { gross, taxRate, tax, net };
+}
+
 export function getAssetCostBasis(asset) {
   if (
     !asset ||
