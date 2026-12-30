@@ -7,8 +7,10 @@ import {
   Eye,
   EyeOff,
   Home,
+  KeyRound,
   Link2,
   Lock,
+  MessageCircle,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -81,11 +83,18 @@ import { WalletModal } from './components/WalletModal';
 import { PinLock } from './components/PinLock';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { PriceUpdateModal } from './components/PriceUpdateModal';
+import { AssistantChat } from './components/AssistantChat';
+import {
+  clearGeminiApiKey,
+  getGeminiApiKey,
+  saveGeminiApiKey,
+} from './lib/assistant';
 
 const TABS = [
   { id: 'overview', labelKey: 'tab.overview', icon: Home },
   { id: 'assets', labelKey: 'tab.assets', icon: Wallet },
   { id: 'history', labelKey: 'tab.history', icon: Clock },
+  { id: 'assistant', labelKey: 'tab.assistant', icon: MessageCircle },
   { id: 'settings', labelKey: 'tab.settings', icon: Settings },
 ];
 
@@ -103,6 +112,14 @@ async function showPaymentNotification(title, body, assetId) {
     }
   }
   new Notification(title, options);
+}
+
+function readGeminiApiKeyState() {
+  try {
+    return { apiKey: getGeminiApiKey(), storageError: false };
+  } catch {
+    return { apiKey: '', storageError: true };
+  }
 }
 
 export default function App() {
@@ -127,6 +144,8 @@ export default function App() {
     return !initial.settings.pin;
   });
   const [pinDraft, setPinDraft] = useState('');
+  const [geminiKeyState, setGeminiKeyState] = useState(readGeminiApiKeyState);
+  const [geminiApiKeyDraft, setGeminiApiKeyDraft] = useState('');
   const [notificationPermission, setNotificationPermission] = useState(() =>
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
   );
@@ -141,6 +160,8 @@ export default function App() {
   const privacyMode = settings.privacyMode;
   const language = settings.language || 'en';
   const t = useMemo(() => createTranslator(language), [language]);
+  const geminiApiKey = geminiKeyState.apiKey;
+  const geminiStorageError = geminiKeyState.storageError;
 
   useEffect(() => {
     saveState(state);
@@ -670,6 +691,26 @@ export default function App() {
       ...prev,
       settings: { ...prev.settings, ...patch },
     }));
+  }
+
+  function handleSaveGeminiApiKey() {
+    try {
+      saveGeminiApiKey(geminiApiKeyDraft);
+      setGeminiKeyState({ apiKey: geminiApiKeyDraft.trim(), storageError: false });
+      setGeminiApiKeyDraft('');
+    } catch {
+      setGeminiKeyState((current) => ({ ...current, storageError: true }));
+    }
+  }
+
+  function handleClearGeminiApiKey() {
+    try {
+      clearGeminiApiKey();
+      setGeminiKeyState({ apiKey: '', storageError: false });
+      setGeminiApiKeyDraft('');
+    } catch {
+      setGeminiKeyState((current) => ({ ...current, storageError: true }));
+    }
   }
 
   async function handleRefreshLivePrices() {
@@ -2228,6 +2269,19 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'assistant' && (
+          <AssistantChat
+            apiKey={geminiApiKey}
+            assets={assets}
+            snapshots={snapshots}
+            currency={currency}
+            usdToVnd={usdToVnd}
+            privacyMode={privacyMode}
+            onOpenSettings={() => setActiveTab('settings')}
+            t={t}
+          />
+        )}
+
         {activeTab === 'settings' && (
           <div className="view-stack">
             <section className="card">
@@ -2352,6 +2406,70 @@ export default function App() {
                     ))}
                   </div>
                 </div>
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-header">
+                <div>
+                  <h2 className="card-title">{t('settings.aiTitle')}</h2>
+                  <div className="card-subtitle">{t('settings.aiDescription')}</div>
+                </div>
+                <KeyRound size={18} color="var(--accent)" />
+              </div>
+              <p className="setting-desc" style={{ lineHeight: 1.5, marginBottom: 12 }}>
+                {t('settings.aiPrivacy')}
+              </p>
+              <div className="setting-row">
+                <div>
+                  <div className="setting-label">
+                    {geminiApiKey ? t('settings.aiConfigured') : t('settings.aiMissing')}
+                  </div>
+                  {geminiStorageError && (
+                    <div className="assistant-error" role="alert">
+                      {t('ai.storageError')}
+                    </div>
+                  )}
+                </div>
+                {geminiApiKey && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    style={{ padding: '8px 12px', fontSize: 13 }}
+                    onClick={handleClearGeminiApiKey}
+                  >
+                    <Trash2 size={14} />
+                    <span>{t('settings.aiRemoveKey')}</span>
+                  </button>
+                )}
+              </div>
+              <div className="btn-row" style={{ marginTop: 12 }}>
+                <input
+                  className="input-inline"
+                  style={{ flex: '1 1 260px', minWidth: 0 }}
+                  type="password"
+                  autoComplete="new-password"
+                  value={geminiApiKeyDraft}
+                  onChange={(event) => setGeminiApiKeyDraft(event.target.value)}
+                  placeholder={t('settings.aiKeyPlaceholder')}
+                  aria-label={t('settings.aiKeyPlaceholder')}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleSaveGeminiApiKey}
+                  disabled={!geminiApiKeyDraft.trim()}
+                >
+                  {t('settings.aiSaveKey')}
+                </button>
+                <a
+                  className="btn btn-secondary"
+                  href="https://aistudio.google.com/app/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span>{t('settings.aiGetKey')}</span>
+                </a>
               </div>
             </section>
 
