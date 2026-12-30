@@ -4,6 +4,7 @@ import {
   buildGeminiRequest,
   buildRelevantContext,
   clearGeminiApiKey,
+  GEMINI_MODEL,
   getAssistantImageChoices,
   getGeminiApiKey,
   parseGeminiResponse,
@@ -202,13 +203,15 @@ test('Gemini request attaches explicitly selected images to the current turn', (
 
 test('Gemini client sends credentials in a header and reports API errors', async () => {
   let requestOptions;
+  let requestUrl;
   await assert.rejects(
     sendGeminiMessage(
       'test-key',
       [{ role: 'user', text: 'Question' }],
       '{}',
       [],
-      async (_url, options) => {
+      async (url, options) => {
+        requestUrl = url;
         requestOptions = options;
         return {
           ok: false,
@@ -219,6 +222,8 @@ test('Gemini client sends credentials in a header and reports API errors', async
     ),
     /API key denied/
   );
+  assert.match(requestUrl, new RegExp(`/models/${GEMINI_MODEL}:generateContent$`));
+  assert.equal(GEMINI_MODEL, 'gemini-3.5-flash-lite');
   assert.equal(requestOptions.headers['x-goog-api-key'], 'test-key');
   assert.equal(requestOptions.body.includes('test-key'), false);
 });

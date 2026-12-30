@@ -2,7 +2,7 @@ import { convertCurrency, getAssetNativeValue } from './format.js';
 
 const API_KEY_STORAGE_KEY = 'real_balance_gemini_api_key_v1';
 const DATA_CONSENT_STORAGE_KEY = 'real_balance_ai_data_consent_v1';
-export const GEMINI_MODEL = 'gemini-2.5-flash';
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 const BROAD_QUERY =
   /net worth|portfolio|overview|all assets|all balances|(?:total|overall)\s+(?:net worth|portfolio|assets|balance|holdings)|allocation|financial summary|my balance|what do i own|tai san(?: rong)?|tong\s+(?:tai san|gia tri|danh muc|so du)|danh muc|toan bo|tong quan|gia tri danh muc/i;
