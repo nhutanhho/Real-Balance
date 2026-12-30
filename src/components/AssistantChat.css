@@ -253,6 +253,26 @@
   line-height: 1.45;
 }
 
+.assistant-error-detail {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.assistant-error-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 7px;
+}
+
+.assistant-error-links a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .assistant-compose {
   display: flex;
   align-items: flex-end;

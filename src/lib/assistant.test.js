@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildGeminiRequest,
   buildRelevantContext,
+  classifyGeminiError,
   clearGeminiApiKey,
   GEMINI_MODEL,
   getAssistantImageChoices,
@@ -220,10 +221,48 @@ test('Gemini client sends credentials in a header and reports API errors', async
         };
       }
     ),
-    /API key denied/
+    (error) => error.code === 'access_denied'
   );
   assert.match(requestUrl, new RegExp(`/models/${GEMINI_MODEL}:generateContent$`));
   assert.equal(GEMINI_MODEL, 'gemini-3.5-flash-lite');
   assert.equal(requestOptions.headers['x-goog-api-key'], 'test-key');
   assert.equal(requestOptions.body.includes('test-key'), false);
+});
+
+test('Gemini classifies exhausted free quota separately from temporary rate limits', () => {
+  assert.deepEqual(
+    classifyGeminiError(
+      {
+        error: {
+          status: 'RESOURCE_EXHAUSTED',
+          message: 'You exceeded your current quota.',
+        },
+      },
+      429
+    ),
+    { code: 'quota_exceeded', detail: '' }
+  );
+  assert.deepEqual(
+    classifyGeminiError(
+      { error: { status: 'TOO_MANY_REQUESTS', message: 'Too many requests.' } },
+      429
+    ),
+    { code: 'rate_limited', detail: '' }
+  );
+});
+
+test('Gemini classifies invalid credentials and unavailable models without exposing API errors', () => {
+  assert.equal(
+    classifyGeminiError({ error: { message: 'API key not valid' } }, 400).code,
+    'invalid_api_key'
+  );
+  assert.equal(
+    classifyGeminiError({ error: { message: 'models/not-found was not found' } }, 404)
+      .code,
+    'model_unavailable'
+  );
+  assert.deepEqual(
+    classifyGeminiError({ error: { message: 'internal details' } }, 500),
+    { code: 'request_failed', detail: '' }
+  );
 });

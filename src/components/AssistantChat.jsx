@@ -3,6 +3,8 @@ import { Check, LoaderCircle, Paperclip, Send, X } from 'lucide-react';
 import {
   buildRelevantContext,
   getAssistantImageChoices,
+  GEMINI_QUOTA_URL,
+  GEMINI_RATE_LIMIT_DOCS_URL,
   hasAiDataConsent,
   sendGeminiMessage,
   setAiDataConsent,
@@ -41,6 +43,7 @@ export function AssistantChat({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [errorDetail, setErrorDetail] = useState('');
   const [loadingImage, setLoadingImage] = useState('');
   const bottomRef = useRef(null);
   const imageChoices = useMemo(() => getAssistantImageChoices(assets), [assets]);
@@ -135,6 +138,7 @@ export function AssistantChat({
     setSelectedImages([]);
     setBusy(true);
     setError('');
+    setErrorDetail('');
 
     try {
       const context = buildRelevantContext(text, {
@@ -158,7 +162,8 @@ export function AssistantChat({
         { role: 'assistant', text: answer.text, sources: answer.sources },
       ]);
     } catch (caught) {
-      setError(caught.message || t('ai.requestFailed'));
+      setError(caught.code || 'request_failed');
+      setErrorDetail(caught.detail || '');
     } finally {
       setBusy(false);
     }
@@ -185,6 +190,7 @@ export function AssistantChat({
       <div className="assistant-privacy" role="note">
         <strong>{t('ai.privacyTitle')}</strong>
         <p>{t(privacyMode ? 'ai.privacyMasked' : 'ai.privacyDetails')}</p>
+        <p>{t('ai.freeTierNotice')}</p>
         <label className="assistant-consent">
           <input
             type="checkbox"
@@ -308,7 +314,28 @@ export function AssistantChat({
 
       {(storageUnavailable || error) && (
         <div className="assistant-error" role="alert">
-          {storageUnavailable ? t('ai.storageError') : error}
+          {storageUnavailable ? (
+            t('ai.storageError')
+          ) : (
+            <>
+              <div>{t(`ai.error.${error}`) || t('ai.error.request_failed')}</div>
+              {errorDetail && <div className="assistant-error-detail">{errorDetail}</div>}
+              {(error === 'quota_exceeded' || error === 'rate_limited') && (
+                <div className="assistant-error-links">
+                  <a href={GEMINI_QUOTA_URL} target="_blank" rel="noreferrer">
+                    {t('ai.checkQuota')}
+                  </a>
+                  <a
+                    href={GEMINI_RATE_LIMIT_DOCS_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('ai.freeTierLimits')}
+                  </a>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
 

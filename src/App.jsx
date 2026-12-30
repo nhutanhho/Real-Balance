@@ -2420,6 +2420,9 @@ export default function App() {
               <p className="setting-desc" style={{ lineHeight: 1.5, marginBottom: 12 }}>
                 {t('settings.aiPrivacy')}
               </p>
+              <p className="setting-desc" style={{ lineHeight: 1.5, marginBottom: 12 }}>
+                {t('settings.aiFreeTier')}
+              </p>
               <div className="setting-row">
                 <div>
                   <div className="setting-label">
