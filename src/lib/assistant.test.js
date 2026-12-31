@@ -149,30 +149,21 @@ test('API key helpers keep credentials in isolated local storage', () => {
   delete globalThis.localStorage;
 });
 
-test('Gemini requests include web grounding and parse secure source links', () => {
+test('Gemini requests omit web grounding tools and parse text responses', () => {
   const request = buildGeminiRequest(
     [{ role: 'user', text: 'Question' }],
     '{}'
   );
-  assert.deepEqual(request.tools, [{ google_search: {} }]);
+  assert.equal('tools' in request, false);
   assert.deepEqual(
     parseGeminiResponse({
       candidates: [
         {
           content: { parts: [{ text: 'Answer' }] },
-          groundingMetadata: {
-            groundingChunks: [
-              { web: { uri: 'https://example.com/source', title: 'Source' } },
-              { web: { uri: 'javascript:alert(1)', title: 'Unsafe' } },
-            ],
-          },
         },
       ],
     }),
-    {
-      text: 'Answer',
-      sources: [{ uri: 'https://example.com/source', title: 'Source' }],
-    }
+    { text: 'Answer' }
   );
 });
 

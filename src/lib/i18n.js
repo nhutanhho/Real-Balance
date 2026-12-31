@@ -97,8 +97,8 @@ export const TRANSLATIONS = {
 
     // Settings
     'settings.preferences': 'Preferences',
-    'settings.aiTitle': 'AI Chat & Google Search',
-    'settings.aiDescription': 'Connect Gemini to ask about your portfolio and search the web',
+    'settings.aiTitle': 'AI Chat',
+    'settings.aiDescription': 'Connect Gemini to ask about your portfolio and history',
     'settings.aiPrivacy': 'Your key is stored in this browser, excluded from backups, and sent to Google as API authentication. Prompts and relevant app data are also sent directly to Google when you chat. Browser storage is not a secure secret vault.',
     'settings.aiFreeTier': 'Uses the Gemini API free-tier quota for the Google AI Studio project behind your key. This is separate from Antigravity usage; the app cannot transfer or reset Antigravity quota. No billing is configured by this app.',
     'settings.aiConfigured': 'Gemini API key is saved on this device',
@@ -144,7 +144,7 @@ export const TRANSLATIONS = {
 
     // AI chat
     'ai.title': 'AI Assistant',
-    'ai.subtitle': 'Ask about your finances or search the web',
+    'ai.subtitle': 'Ask about your finances and portfolio history',
     'ai.configure': 'Set up Gemini',
     'ai.privacyTitle': 'Your data and Google',
     'ai.privacyDetails': 'Your conversation and only relevant app records are sent to Google for an answer. Selected transfer images and your API key (for authentication) are also sent.',
@@ -152,9 +152,8 @@ export const TRANSLATIONS = {
     'ai.freeTierNotice': 'This app uses Google AI Studio Gemini API free-tier quota. It does not share Antigravity usage limits.',
     'ai.consent': 'I understand that my conversation and relevant context may be sent to Google.',
     'ai.emptyTitle': 'What would you like to know?',
-    'ai.emptyDescription': 'Ask about your portfolio, history, or anything you want to research on the web.',
-    'ai.sources': 'Web sources',
-    'ai.thinking': 'Searching and preparing an answer…',
+    'ai.emptyDescription': 'Ask about your portfolio, history, or general personal finance topics.',
+    'ai.thinking': 'Preparing an answer…',
     'ai.attachments': 'Choose saved transfer images',
     'ai.closeAttachments': 'Close image selector',
     'ai.noAttachments': 'No saved transfer images found.',
@@ -518,8 +517,8 @@ export const TRANSLATIONS = {
 
     // Settings
     'settings.preferences': 'Tùy chỉnh',
-    'settings.aiTitle': 'Chat AI & Tìm kiếm Google',
-    'settings.aiDescription': 'Kết nối Gemini để hỏi về danh mục và tìm kiếm web',
+    'settings.aiTitle': 'Chat AI',
+    'settings.aiDescription': 'Kết nối Gemini để hỏi về danh mục và lịch sử tài sản',
     'settings.aiPrivacy': 'API key được lưu trong trình duyệt này, không nằm trong bản sao lưu và được gửi tới Google để xác thực. Câu hỏi và dữ liệu liên quan trong ứng dụng cũng được gửi trực tiếp tới Google khi chat. Bộ nhớ trình duyệt không phải nơi lưu bí mật an toàn tuyệt đối.',
     'settings.aiFreeTier': 'Dùng hạn mức Gemini API miễn phí của Google AI Studio project chứa key. Hạn mức này tách biệt với Antigravity; app không thể chuyển hoặc đặt lại quota Antigravity. App không cấu hình thanh toán.',
     'settings.aiConfigured': 'Đã lưu Gemini API key trên thiết bị này',
@@ -565,7 +564,7 @@ export const TRANSLATIONS = {
 
     // AI chat
     'ai.title': 'Trợ lý AI',
-    'ai.subtitle': 'Hỏi về tài chính hoặc tìm kiếm trên web',
+    'ai.subtitle': 'Hỏi về tài chính và lịch sử danh mục',
     'ai.configure': 'Thiết lập Gemini',
     'ai.privacyTitle': 'Dữ liệu của bạn và Google',
     'ai.privacyDetails': 'Cuộc trò chuyện và chỉ các dữ liệu liên quan trong ứng dụng sẽ được gửi tới Google để trả lời. Ảnh giao dịch bạn chọn và API key (để xác thực) cũng được gửi.',
@@ -573,9 +572,8 @@ export const TRANSLATIONS = {
     'ai.freeTierNotice': 'App dùng quota miễn phí của Gemini API trong Google AI Studio. Quota này không dùng chung với hạn mức Antigravity.',
     'ai.consent': 'Tôi hiểu cuộc trò chuyện và ngữ cảnh liên quan có thể được gửi tới Google.',
     'ai.emptyTitle': 'Bạn muốn tìm hiểu điều gì?',
-    'ai.emptyDescription': 'Hỏi về danh mục, lịch sử tài sản hoặc chủ đề muốn tìm trên web.',
-    'ai.sources': 'Nguồn trên web',
-    'ai.thinking': 'Đang tìm kiếm và chuẩn bị câu trả lời…',
+    'ai.emptyDescription': 'Hỏi về danh mục, lịch sử tài sản hoặc kiến thức tài chính cá nhân.',
+    'ai.thinking': 'Đang chuẩn bị câu trả lời…',
     'ai.attachments': 'Chọn ảnh giao dịch đã lưu',
     'ai.closeAttachments': 'Đóng danh sách ảnh',
     'ai.noAttachments': 'Không tìm thấy ảnh giao dịch đã lưu.',

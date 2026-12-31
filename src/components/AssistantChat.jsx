@@ -159,7 +159,7 @@ export function AssistantChat({
       );
       setMessages((current) => [
         ...current,
-        { role: 'assistant', text: answer.text, sources: answer.sources },
+        { role: 'assistant', text: answer.text },
       ]);
     } catch (caught) {
       setError(caught.code || 'request_failed');
@@ -218,21 +218,6 @@ export function AssistantChat({
                 <div className="assistant-message-images">
                   {message.images.map((image) => (
                     <span key={image.id}>{image.name}</span>
-                  ))}
-                </div>
-              )}
-              {message.sources?.length > 0 && (
-                <div className="assistant-sources">
-                  <strong>{t('ai.sources')}</strong>
-                  {message.sources.map((source) => (
-                    <a
-                      key={source.uri}
-                      href={source.uri}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {source.title}
-                    </a>
                   ))}
                 </div>
               )}
