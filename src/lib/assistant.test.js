@@ -159,7 +159,12 @@ test('Gemini requests omit web grounding tools and parse text responses', () => 
     parseGeminiResponse({
       candidates: [
         {
-          content: { parts: [{ text: 'Answer' }] },
+          content: {
+            parts: [
+              { text: 'Internal reasoning', thought: true },
+              { text: 'Answer' },
+            ],
+          },
         },
       ],
     }),
@@ -215,7 +220,7 @@ test('Gemini client sends credentials in a header and reports API errors', async
     (error) => error.code === 'access_denied'
   );
   assert.match(requestUrl, new RegExp(`/models/${GEMINI_MODEL}:generateContent$`));
-  assert.equal(GEMINI_MODEL, 'gemini-3.5-flash-lite');
+  assert.equal(GEMINI_MODEL, 'gemini-helium');
   assert.equal(requestOptions.headers['x-goog-api-key'], 'test-key');
   assert.equal(requestOptions.body.includes('test-key'), false);
 });

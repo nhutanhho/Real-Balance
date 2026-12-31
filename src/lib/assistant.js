@@ -2,7 +2,7 @@ import { convertCurrency, getAssetNativeValue } from './format.js';
 
 const API_KEY_STORAGE_KEY = 'real_balance_gemini_api_key_v1';
 const DATA_CONSENT_STORAGE_KEY = 'real_balance_ai_data_consent_v1';
-export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const GEMINI_MODEL = 'gemini-helium';
 export const GEMINI_QUOTA_URL = 'https://aistudio.google.com/rate-limit';
 export const GEMINI_RATE_LIMIT_DOCS_URL =
   'https://ai.google.dev/gemini-api/docs/rate-limits';
@@ -244,6 +244,7 @@ export function buildGeminiRequest(messages, context, images = []) {
 export function parseGeminiResponse(payload) {
   const candidate = payload?.candidates?.[0];
   const text = (candidate?.content?.parts || [])
+    .filter((part) => !part.thought)
     .map((part) => part.text || '')
     .join('')
     .trim();
