@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, LoaderCircle, Paperclip, Send, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  LoaderCircle,
+  Paperclip,
+  Send,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import {
   buildRelevantContext,
   getAssistantImageChoices,
@@ -33,6 +42,7 @@ export function AssistantChat({
       return false;
     }
   });
+  const [privacyExpanded, setPrivacyExpanded] = useState(false);
   const [storageUnavailable, setStorageUnavailable] = useState(() => {
     try {
       hasAiDataConsent();
@@ -66,6 +76,7 @@ export function AssistantChat({
     try {
       setAiDataConsent(accepted);
       setConsentAccepted(accepted);
+      setPrivacyExpanded(!accepted);
       setStorageUnavailable(false);
     } catch {
       setStorageUnavailable(true);
@@ -187,19 +198,56 @@ export function AssistantChat({
         )}
       </header>
 
-      <div className="assistant-privacy" role="note">
-        <strong>{t('ai.privacyTitle')}</strong>
-        <p>{t(privacyMode ? 'ai.privacyMasked' : 'ai.privacyDetails')}</p>
-        <p>{t('ai.freeTierNotice')}</p>
-        <label className="assistant-consent">
-          <input
-            type="checkbox"
-            checked={consentAccepted}
-            onChange={handleConsentChange}
-          />
-          <span>{t('ai.consent')}</span>
-        </label>
-      </div>
+      {consentAccepted && !privacyExpanded ? (
+        <button
+          type="button"
+          className="assistant-privacy-compact"
+          aria-expanded="false"
+          aria-controls="assistant-privacy-details"
+          aria-label={t('ai.privacyToggleExpand')}
+          onClick={() => setPrivacyExpanded(true)}
+        >
+          <span className="assistant-privacy-summary">
+            <ShieldCheck size={14} aria-hidden="true" />
+            <span>
+              {t(privacyMode ? 'ai.privacySummaryMasked' : 'ai.privacySummary')}
+            </span>
+          </span>
+          <ChevronDown size={15} aria-hidden="true" />
+        </button>
+      ) : (
+        <div
+          id="assistant-privacy-details"
+          className="assistant-privacy"
+          role="note"
+        >
+          <div className="assistant-privacy-head">
+            <strong>{t('ai.privacyTitle')}</strong>
+            {consentAccepted && (
+              <button
+                type="button"
+                className="assistant-privacy-collapse"
+                aria-expanded="true"
+                aria-controls="assistant-privacy-details"
+                aria-label={t('ai.privacyToggleCollapse')}
+                onClick={() => setPrivacyExpanded(false)}
+              >
+                <ChevronUp size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <p>{t(privacyMode ? 'ai.privacyMasked' : 'ai.privacyDetails')}</p>
+          <p>{t('ai.freeTierNotice')}</p>
+          <label className="assistant-consent">
+            <input
+              type="checkbox"
+              checked={consentAccepted}
+              onChange={handleConsentChange}
+            />
+            <span>{t('ai.consent')}</span>
+          </label>
+        </div>
+      )}
 
       <div className="assistant-messages" aria-live="polite">
         {messages.length === 0 ? (

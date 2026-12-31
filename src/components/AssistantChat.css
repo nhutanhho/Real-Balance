@@ -1,9 +1,9 @@
 .assistant-chat {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-height: min(72dvh, 760px);
-  padding: 18px;
+  gap: 10px;
+  min-height: min(74dvh, 760px);
+  padding: 16px;
 }
 
 .assistant-header,
@@ -15,17 +15,83 @@
 }
 
 .assistant-header .card-subtitle {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
-.assistant-privacy {
-  padding: 12px 14px;
+.assistant-privacy-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 11px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
   color: var(--text-secondary);
   font-size: 12px;
-  line-height: 1.5;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-privacy-compact:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.assistant-privacy-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.assistant-privacy-summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assistant-privacy-summary svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.assistant-privacy {
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.assistant-privacy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.assistant-privacy-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.assistant-privacy-collapse:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
 }
 
 .assistant-privacy strong {
@@ -60,8 +126,8 @@
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
-  min-height: 220px;
-  max-height: 48dvh;
+  min-height: 260px;
+  max-height: 62dvh;
   overflow: auto;
   padding: 2px 3px 6px;
 }
@@ -309,7 +375,7 @@
   }
 
   .assistant-messages {
-    max-height: 52dvh;
+    max-height: 60dvh;
   }
 }
 
